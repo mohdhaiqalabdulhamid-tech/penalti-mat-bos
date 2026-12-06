@@ -270,14 +270,15 @@
                     lHip: [-0.25, 0, -0.1], rHip: [-0.25, 0, 0.1], lKn: [0.45, 0, 0], rKn: [0.45, 0, 0],
                 });
             },
+            // Tangan lurus ke arah terjunan & rapat (jarak ~0.39 m = selebar bola) supaya bola dikepit sarung tangan
             keeperDive: () => pose({
                 spine: [0, 0, 0], head: [0, 0, 0],
-                lSh: [-0.2, 0, -2.95], rSh: [-0.2, 0, 2.95], lEl: [0, 0, 0], rEl: [0, 0, 0],
+                lSh: [0.4, 0, -3.14], rSh: [0.4, 0, 3.14], lEl: [0, 0, -0.1], rEl: [0, 0, 0.1],
                 lHip: [0.1, 0, -0.28], rHip: [0.1, 0, 0.18], lKn: [0.35, 0, 0], rKn: [0.15, 0, 0],
             }),
             keeperJump: () => pose({
                 hipsY: 0, spine: [-0.1, 0, 0], head: [-0.35, 0, 0],
-                lSh: [-0.3, 0, -2.85], rSh: [-0.3, 0, 2.85],
+                lSh: [0.2, 0, -3.14], rSh: [0.2, 0, 3.14], lEl: [-0.7, 0, -0.1], rEl: [-0.7, 0, 0.1],
                 lHip: [-0.2, 0, -0.1], rHip: [-0.2, 0, 0.1], lKn: [0.5, 0, 0], rKn: [0.5, 0, 0],
             }),
             handsOnHead: (t) => pose({
@@ -287,8 +288,9 @@
             }),
             holdBallHigh: (t) => pose({
                 hipsY: Math.max(0, Math.sin(t * 7)) * 0.05,
-                spine: [-0.12, 0, 0], head: [-0.4, 0, 0],
-                lSh: [-0.4, 0, -2.65], rSh: [-0.4, 0, 2.65], lEl: [-0.3, 0, 0.35], rEl: [-0.3, 0, -0.35],
+                // Kedua-dua tangan rapat mengepit bola di hadapan atas kepala (bukan di atas kepala)
+                spine: [-0.12, 0, 0], head: [-0.3, 0, 0],
+                lSh: [-2.4, 0, -0.4], rSh: [-2.4, 0, 0.4], lEl: [0, 0, 0.9], rEl: [0, 0, -0.9],
                 lHip: [Math.sin(t * 7) * 0.2, 0, -0.08], rHip: [-Math.sin(t * 7) * 0.2, 0, 0.08],
                 lKn: [0.2, 0, 0], rKn: [0.2, 0, 0],
             }),
