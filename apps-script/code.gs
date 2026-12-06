@@ -163,3 +163,59 @@ function num_(v) {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
+
+/* ================= ANALISIS UJIAN PRA & PASCA =================
+ * Jalankan isiAnalisisPraPasca() untuk menulis/mengemas kini jadual.
+ * Ubah DATA_PRA_PASCA di bawah jika ada murid atau markah baharu, kemudian jalankan semula.
+ * Peratus, peningkatan dan min dikira dengan formula Sheets. */
+const SHEET_PRAPASCA = 'Analisis Pra & Pasca';
+const DATA_PRA_PASCA = [
+  // [Murid, Pra betul, Pasca betul, Jumlah soalan]
+  ['A', 3, 10, 10],
+  ['B', 4, 10, 10],
+  ['C', 6, 10, 10],
+  ['D', 6, 10, 10],
+  ['E', 6, 10, 10],
+  ['F', 6, 9, 10],
+];
+
+function isiAnalisisPraPasca() {
+  const ss = getSpreadsheet_();
+  const sh = ss.getSheetByName(SHEET_PRAPASCA) || ss.insertSheet(SHEET_PRAPASCA, 0);
+  sh.clear();
+  sh.getRange(1, 1, sh.getMaxRows(), 7).breakApart();
+
+  const n = DATA_PRA_PASCA.length, first = 3, last = first + n - 1;
+  sh.getRange('A1:G2').setValues([
+    ['MURID', 'UJIAN PRA', '', 'UJIAN PASCA', '', 'PERATUS PENINGKATAN (%)', 'MIN PERATUS PENINGKATAN (%)'],
+    ['', 'KEKERAPAN', 'PERATUS (%)', 'KEKERAPAN', 'PERATUS (%)', '', ''],
+  ]);
+  sh.getRange('A1:A2').merge(); sh.getRange('B1:C1').merge(); sh.getRange('D1:E1').merge();
+  sh.getRange('F1:F2').merge(); sh.getRange('G1:G2').merge();
+
+  const rows = DATA_PRA_PASCA.map(function (d, i) {
+    const r = first + i;
+    return [d[0], "'" + d[1] + '/' + d[3], '=ROUND(' + d[1] + '/' + d[3] + '*100,0)',
+            "'" + d[2] + '/' + d[3], '=ROUND(' + d[2] + '/' + d[3] + '*100,0)', '=E' + r + '-C' + r];
+  });
+  sh.getRange(first, 1, n, 6).setValues(rows);
+  sh.getRange(first, 7).setFormula('=ROUND(AVERAGE(F' + first + ':F' + last + '),0)');
+  sh.getRange(first, 7, n, 1).merge();
+
+  // Format seperti jadual asal
+  const all = sh.getRange(1, 1, last, 7);
+  all.setHorizontalAlignment('center').setVerticalAlignment('middle').setFontFamily('Arial')
+     .setBorder(true, true, true, true, true, true, '#000000', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange('A1:G2').setFontWeight('bold').setWrap(true);
+  sh.getRange('B1:C' + last).setBackground('#ffc000');
+  sh.getRange('D1:E' + last).setBackground('#ffff00');
+  sh.getRange('B1:E2').setFontColor('#c00000');
+  sh.getRange(first, 7).setVerticalAlignment('top');
+  sh.setColumnWidth(1, 80);
+  sh.setColumnWidths(2, 4, 120);
+  sh.setColumnWidths(6, 2, 160);
+  sh.setRowHeight(1, 32); sh.setRowHeight(2, 32);
+  sh.setFrozenRows(2);
+  Logger.log('Siap: ' + n + ' murid. Min peningkatan = ' + sh.getRange(first, 7).getDisplayValue() + '%');
+}
