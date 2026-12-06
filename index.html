@@ -1196,6 +1196,9 @@
                         <span class="hidden xl:inline">Log Keluar</span>
                     </button>
 
+                    <span id="offline-ready" title="Semua fail sudah disimpan. Aplikasi boleh digunakan tanpa internet." class="hidden px-2 py-2 rounded-2xl bg-emerald-700/90 border-2 border-emerald-300 text-white text-xs font-bold items-center gap-1">
+                        <i class="fa-solid fa-circle-check text-emerald-200"></i><span class="hidden md:inline">Sedia Luar Talian</span>
+                    </span>
                     <span id="net-status" title="Status sambungan" class="hidden px-2 py-2 rounded-2xl bg-black/50 border-2 border-amber-400 text-amber-300 text-xs font-bold items-center gap-1">
                         <i class="fa-solid fa-wifi"></i><span class="hidden md:inline">Luar Talian</span>
                     </span>
@@ -3195,6 +3198,31 @@
             deferredInstall = null;
         }
 
+        /* ===== Semak sama ada semua fail (halaman, pustaka, 179 suara) sudah disimpan untuk luar talian ===== */
+        async function checkOfflineReady(tries = 0) {
+            const badge = document.getElementById('offline-ready');
+            try {
+                if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+                await navigator.serviceWorker.ready;
+                await audioReady;
+                const scripts = [...document.querySelectorAll('script[src], link[rel=stylesheet]')]
+                    .map(el => el.src || el.href).filter(u => u && u.startsWith(location.origin));
+                const audio = [...AUDIO_SET].map(k => new URL(clipUrl(k), location.href).href);
+                const need = [new URL('index.html', location.href).href, ...scripts, ...audio];
+                const missing = [];
+                for (const u of need) if (!(await caches.match(u, { ignoreSearch: true }))) missing.push(u);
+                if (!missing.length && navigator.serviceWorker.controller) {
+                    badge.classList.remove('hidden'); badge.classList.add('flex');
+                    return;
+                }
+                // Lengkapkan fail yang tertinggal (service worker menyimpannya semasa dimuat)
+                if (navigator.onLine && navigator.serviceWorker.controller) {
+                    for (let i = 0; i < missing.length; i += 10) await Promise.all(missing.slice(i, i + 10).map(u => fetch(u).catch(() => {})));
+                }
+            } catch (e) {}
+            if (tries < 12) setTimeout(() => checkOfflineReady(tries + 1), 5000);
+        }
+
         window.onload = function() {
             updateDatabaseBadge();
             updateNetStatus();
@@ -3202,6 +3230,7 @@
             CloudSync.flush();
             if ('serviceWorker' in navigator && location.protocol !== 'file:') {
                 navigator.serviceWorker.register('sw.js').catch(() => {});
+                checkOfflineReady();
             }
         };
     </script>
