@@ -117,7 +117,7 @@ try {
   one = one.replace(/<link rel="manifest"[^>]*>\s*/, '')
            .replace(/<link rel="(icon|apple-touch-icon)"[^>]*>/g, '')
            .replace('<meta name="theme-color"', `<link rel="icon" href="${icon}">\n    <meta name="theme-color"`)
-           .replace(/src="icons\/icon-192\.png"/g, `src="${icon}"`);
+           .replace(/src="icons\/([\w-]+\.png)"/g, (m, f) => `src="data:image/png;base64,${read('icons/' + f).toString('base64')}"`);
   if (/(src|href)="(vendor|js|audio|config)\//.test(one)) throw new Error('Fail luar talian masih merujuk fail luar');
   fs.mkdirSync(path.join(DIST, 'muat-turun'), { recursive: true });
   fs.writeFileSync(path.join(DIST, 'muat-turun/penalti-mat-bos-offline.html'), one);
