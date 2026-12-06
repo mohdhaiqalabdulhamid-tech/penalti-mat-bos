@@ -53,6 +53,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;                                   // POST ke Apps Script tidak dicache
   const url = new URL(req.url);
   if (url.hostname.endsWith('script.google.com') || url.hostname.endsWith('googleusercontent.com')) return;
+  if (url.pathname.includes('/muat-turun/')) return;                     // fail muat turun besar: terus dari rangkaian
 
   // Halaman, config & senarai audio: rangkaian dahulu (dapat versi terbaru), cache jika luar talian
   const fresh = req.mode === 'navigate' || /\/(index\.html|config\.js|manifest\.json)$/.test(url.pathname) || url.pathname.endsWith('/');

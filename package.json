@@ -1,0 +1,11 @@
+{
+  "name": "penalti-mat-bos",
+  "private": true,
+  "description": "Penalti MAT BOS - Kata Sendi Nama Tahun 3",
+  "scripts": {
+    "build": "node tools/build.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}

@@ -1203,8 +1203,8 @@
                     <span id="net-status" title="Status sambungan" class="hidden px-2 py-2 rounded-2xl bg-black/50 border-2 border-amber-400 text-amber-300 text-xs font-bold items-center gap-1">
                         <i class="fa-solid fa-wifi"></i><span class="hidden md:inline">Luar Talian</span>
                     </span>
-                    <button id="install-btn" onclick="installApp()" title="Pasang aplikasi" class="hidden px-2.5 sm:px-3 py-2 rounded-2xl bg-purple-700/90 border-2 border-purple-300 items-center space-x-2 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
-                        <i class="fa-solid fa-download"></i><span class="hidden xl:inline">Pasang</span>
+                    <button id="install-btn" onclick="openDownloadModal()" title="Muat turun / pasang aplikasi untuk guna luar talian" class="flex px-2.5 sm:px-3 py-2 rounded-2xl bg-purple-700/90 border-2 border-purple-300 items-center space-x-2 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
+                        <i class="fa-solid fa-download"></i><span class="hidden lg:inline">Muat Turun</span>
                     </button>
 
                     <button id="audio-toggle-btn" onclick="toggleAudio()" class="px-2.5 sm:px-3 py-2 rounded-2xl bg-emerald-900/90 border-2 border-emerald-400 flex items-center space-x-2 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
@@ -1807,6 +1807,60 @@
         </div>
     </div>
 
+    <!-- MODAL MUAT TURUN / PASANG APLIKASI (semua peranti, luar talian) -->
+    <div id="download-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-card max-w-2xl w-full rounded-3xl p-5 sm:p-8 border-4 border-brandYellow shadow-2xl space-y-5">
+            <div class="flex items-center justify-between border-b border-emerald-700 pb-3">
+                <h3 class="font-display text-xl sm:text-2xl font-black text-brandYellow flex items-center space-x-2">
+                    <img src="icons/icon-192.png" alt="" class="w-10 h-10">
+                    <span>Muat Turun Aplikasi</span>
+                </h3>
+                <button onclick="closeDownloadModal()" class="text-emerald-300 hover:text-white" aria-label="Tutup">
+                    <i class="fa-solid fa-xmark text-2xl"></i>
+                </button>
+            </div>
+
+            <div id="dl-status" class="rounded-2xl p-3 text-sm font-bold border-2"></div>
+
+            <!-- Kad peranti ini -->
+            <div class="bg-emerald-950/80 rounded-2xl border-2 border-emerald-600 p-4 sm:p-5 space-y-3">
+                <p class="text-xs uppercase tracking-wider text-emerald-400 font-black">Peranti anda: <span id="dl-device" class="text-brandYellow"></span></p>
+                <div id="dl-steps" class="text-sm text-emerald-100 font-semibold space-y-2"></div>
+                <button id="dl-install-now" onclick="installApp()" class="hidden w-full btn-kid btn-yellow font-display font-extrabold py-3.5 rounded-2xl text-base items-center justify-center space-x-2">
+                    <i class="fa-solid fa-download text-lg"></i><span>Pasang Aplikasi Sekarang</span>
+                </button>
+            </div>
+
+            <!-- Pilihan lain -->
+            <div class="grid sm:grid-cols-2 gap-3">
+                <div id="dl-file-card" class="bg-black/40 rounded-2xl border border-emerald-700 p-4 space-y-2">
+                    <p class="font-display font-bold text-white"><i class="fa-solid fa-file-arrow-down text-brandYellow mr-1"></i> Fail Luar Talian (.html)</p>
+                    <p class="text-xs text-emerald-200">Satu fail lengkap (nota, kuiz, permainan 3D &amp; suara). Simpan di komputer / pendrive, kemudian buka dengan Chrome, Edge atau Safari — <strong>tanpa internet</strong>.</p>
+                    <a id="dl-file-link" href="muat-turun/penalti-mat-bos-offline.html" download="Penalti-MAT-BOS-offline.html" class="inline-flex btn-kid btn-green font-display font-bold px-4 py-2.5 rounded-xl text-xs items-center space-x-2">
+                        <i class="fa-solid fa-download"></i><span>Muat Turun (~10 MB)</span>
+                    </a>
+                </div>
+                <div class="bg-black/40 rounded-2xl border border-emerald-700 p-4 space-y-2 text-center">
+                    <p class="font-display font-bold text-white"><i class="fa-solid fa-qrcode text-brandYellow mr-1"></i> Kongsi dengan murid</p>
+                    <img id="dl-qr" src="icons/qr.svg" alt="Kod QR aplikasi" class="w-32 h-32 mx-auto bg-white rounded-xl p-1.5" onerror="this.style.display='none'">
+                    <p id="dl-url" class="text-[11px] text-brandYellow font-mono break-all"></p>
+                </div>
+            </div>
+
+            <details class="bg-black/30 rounded-2xl border border-emerald-800 p-3 text-xs text-emerald-200">
+                <summary class="cursor-pointer font-bold text-emerald-100">Cara pasang untuk peranti lain</summary>
+                <ul class="mt-2 space-y-1.5 list-disc ml-5">
+                    <li><strong>Android (Chrome):</strong> butang <em>Pasang</em>, atau menu ⋮ → <em>Pasang aplikasi / Tambah ke skrin utama</em>.</li>
+                    <li><strong>iPhone / iPad (Safari):</strong> butang Kongsi <i class="fa-solid fa-arrow-up-from-bracket"></i> → <em>Tambah ke Skrin Utama</em> → <em>Tambah</em>.</li>
+                    <li><strong>Windows / Chromebook (Chrome, Edge):</strong> ikon pasang <i class="fa-solid fa-desktop"></i> di hujung bar alamat, atau butang <em>Pasang</em>.</li>
+                    <li><strong>MacBook (Safari):</strong> menu <em>Fail → Tambah ke Dock</em>. (Chrome: ikon pasang di bar alamat.)</li>
+                    <li><strong>Firefox / pelayar lain:</strong> guna <em>Fail Luar Talian (.html)</em>.</li>
+                </ul>
+                <p class="mt-2 text-emerald-300">Buka aplikasi sekali dengan internet dan tunggu tanda <strong>✓ Sedia Luar Talian</strong>. Selepas itu ia berfungsi tanpa internet.</p>
+            </details>
+        </div>
+    </div>
+
     <!-- GAME QUIZ MODAL -->
     <div id="game-quiz-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
         <div class="glass-card max-w-lg w-full rounded-3xl p-6 sm:p-8 border-4 border-brandYellow shadow-2xl text-center space-y-5 animate-float">
@@ -2081,8 +2135,8 @@
 
         // Senarai rakaman yang ada (audio/manifest.json, dicache oleh service worker untuk luar talian)
         let AUDIO_SET = new Set();
-        const audioReady = fetch('audio/manifest.json', { cache: 'no-cache' })
-            .then(r => r.ok ? r.json() : { kunci: [] })
+        const audioReady = (window.INLINE_AUDIO ? Promise.resolve({ kunci: Object.keys(window.INLINE_AUDIO) }) :
+            fetch('audio/manifest.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : { kunci: [] }))
             .then(m => { AUDIO_SET = new Set(m.kunci || []); })
             .catch(() => {});
 
@@ -2102,7 +2156,7 @@
             try { if (window.Tone && Tone.context.state !== 'running') Tone.start(); } catch (e) {}
         }, { capture: true, passive: true }));
 
-        function clipUrl(key) { return 'audio/' + key + '.mp3'; }
+        function clipUrl(key) { return window.INLINE_AUDIO ? 'data:audio/mpeg;base64,' + window.INLINE_AUDIO[key] : 'audio/' + key + '.mp3'; }
         const clipBuffers = new Map();
         function loadClip(key) {
             if (!clipBuffers.has(key)) {
@@ -3184,19 +3238,90 @@
         window.addEventListener('beforeinstallprompt', e => {
             e.preventDefault();
             deferredInstall = e;
-            const b = document.getElementById('install-btn');
-            if (b) { b.classList.remove('hidden'); b.classList.add('flex'); }
+            if (!document.getElementById('download-modal').classList.contains('hidden')) renderDownloadModal();
         });
         window.addEventListener('appinstalled', () => {
             deferredInstall = null;
-            const b = document.getElementById('install-btn');
-            if (b) { b.classList.add('hidden'); b.classList.remove('flex'); }
+            renderDownloadModal();
         });
         async function installApp() {
-            if (!deferredInstall) return;
+            if (!deferredInstall) { openDownloadModal(); return; }
             deferredInstall.prompt();
-            await deferredInstall.userChoice.catch(() => {});
+            const choice = await deferredInstall.userChoice.catch(() => null);
             deferredInstall = null;
+            if (choice && choice.outcome === 'accepted') speakText('Tahniah! Aplikasi telah dipasang.');
+            renderDownloadModal();
+        }
+
+        function detectDevice() {
+            const ua = navigator.userAgent || '';
+            const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const android = /Android/i.test(ua);
+            const mac = /Macintosh/.test(ua) && !ios;
+            const cros = /CrOS/.test(ua);
+            const win = /Windows/.test(ua);
+            const firefox = /Firefox|FxiOS/.test(ua);
+            const safari = /Safari/.test(ua) && !/Chrome|CriOS|Chromium|Edg|FxiOS|Firefox|OPR|SamsungBrowser/.test(ua);
+            const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+            const name = ios ? (/iPad/.test(ua) || navigator.maxTouchPoints > 1 && !/iPhone/.test(ua) ? 'iPad' : 'iPhone') :
+                android ? 'Android' : mac ? 'MacBook / Mac' : cros ? 'Chromebook' : win ? 'Komputer Windows' : 'Komputer';
+            return { ios, android, mac, cros, win, firefox, safari, standalone, name };
+        }
+
+        function renderDownloadModal() {
+            const d = detectDevice();
+            const fileMode = !!window.INLINE_AUDIO;
+            document.getElementById('dl-device').innerText = d.name + (d.firefox ? ' · Firefox' : d.safari ? ' · Safari' : '');
+            const url = fileMode ? 'https://penalti-mat-bos-rho.vercel.app' : location.origin + location.pathname.replace(/index\.html$/, '');
+            document.getElementById('dl-url').innerText = url;
+            if (fileMode) document.getElementById('dl-qr').style.display = 'none';
+            document.getElementById('dl-file-card').classList.toggle('hidden', fileMode);
+
+            const st = document.getElementById('dl-status');
+            const ready = document.getElementById('offline-ready').classList.contains('flex');
+            if (fileMode) {
+                st.className = 'rounded-2xl p-3 text-sm font-bold border-2 bg-emerald-900/80 border-emerald-300 text-emerald-100';
+                st.innerHTML = '<i class="fa-solid fa-circle-check"></i> Anda sedang menggunakan <u>fail luar talian</u>. Semua ciri berfungsi tanpa internet. Simpan fail ini untuk digunakan bila-bila masa.';
+            } else if (d.standalone) {
+                st.className = 'rounded-2xl p-3 text-sm font-bold border-2 bg-emerald-900/80 border-emerald-300 text-emerald-100';
+                st.innerHTML = '<i class="fa-solid fa-circle-check"></i> Aplikasi sudah dipasang pada peranti ini' + (ready ? ' dan <u>sedia digunakan luar talian</u>.' : '. Tunggu tanda ✓ Sedia Luar Talian.');
+            } else {
+                st.className = 'rounded-2xl p-3 text-sm font-bold border-2 ' + (ready ? 'bg-emerald-900/80 border-emerald-300 text-emerald-100' : 'bg-amber-900/60 border-amber-400 text-amber-100');
+                st.innerHTML = ready ? '<i class="fa-solid fa-circle-check"></i> Semua fail sudah disimpan. Pasang aplikasi di bawah supaya mudah dibuka tanpa internet.'
+                                     : '<i class="fa-solid fa-spinner fa-spin"></i> Sedang menyimpan fail untuk luar talian… Biarkan halaman ini terbuka dengan internet.';
+            }
+
+            const steps = document.getElementById('dl-steps');
+            const btn = document.getElementById('dl-install-now');
+            const canPrompt = !!deferredInstall && !d.standalone && !fileMode;
+            btn.classList.toggle('hidden', !canPrompt); btn.classList.toggle('flex', canPrompt);
+            const ol = arr => '<ol class="list-decimal ml-5 space-y-1.5">' + arr.map(x => '<li>' + x + '</li>').join('') + '</ol>';
+            if (fileMode) {
+                steps.innerHTML = ol(['Simpan fail ini dalam komputer atau pendrive.', 'Klik dua kali untuk buka dengan Chrome, Edge atau Safari.', 'Untuk telefon/tablet, buka pautan di bawah sekali dengan internet dan pasang aplikasi.']);
+            } else if (d.standalone) {
+                steps.innerHTML = '<p>Buka aplikasi <strong>Penalti MAT BOS</strong> dari skrin utama / menu aplikasi bila-bila masa, walaupun tanpa internet.</p>';
+            } else if (canPrompt) {
+                steps.innerHTML = '<p>Tekan butang di bawah untuk memasang aplikasi pada ' + d.name + '. Ikon <strong>Penalti MAT BOS</strong> akan muncul di skrin utama / menu aplikasi.</p>';
+            } else if (d.ios) {
+                steps.innerHTML = ol([d.safari || /CriOS|EdgiOS/.test(navigator.userAgent) ? 'Tekan butang <strong>Kongsi</strong> <i class="fa-solid fa-arrow-up-from-bracket text-brandYellow"></i> (bawah skrin iPhone / atas kanan iPad).' : 'Buka pautan ini dalam <strong>Safari</strong>, kemudian tekan butang <strong>Kongsi</strong> <i class="fa-solid fa-arrow-up-from-bracket text-brandYellow"></i>.',
+                    'Skrol ke bawah dan pilih <strong>Tambah ke Skrin Utama</strong> <i class="fa-regular fa-square-plus text-brandYellow"></i>.', 'Tekan <strong>Tambah</strong>. Buka aplikasi dari ikon di skrin utama.']);
+            } else if (d.mac && d.safari) {
+                steps.innerHTML = ol(['Di bar menu, pilih <strong>Fail (File) → Tambah ke Dock</strong>.', 'Tekan <strong>Tambah</strong>. Aplikasi akan muncul di Dock & Launchpad.']);
+            } else if (d.firefox) {
+                steps.innerHTML = '<p>Firefox tidak menyokong pemasangan aplikasi web. Gunakan <strong>Fail Luar Talian (.html)</strong> di bawah, atau buka pautan ini dalam Chrome / Edge.</p>';
+            } else if (d.android) {
+                steps.innerHTML = ol(['Tekan menu <strong>⋮</strong> di penjuru atas pelayar.', 'Pilih <strong>Pasang aplikasi</strong> atau <strong>Tambah ke skrin utama</strong>.', 'Tekan <strong>Pasang</strong>.']);
+            } else {
+                steps.innerHTML = ol(['Klik ikon pasang <i class="fa-solid fa-desktop text-brandYellow"></i> di hujung kanan bar alamat (Chrome / Edge).', 'Atau menu <strong>⋮ → Simpan dan kongsi → Pasang Penalti MAT BOS</strong>.', 'Klik <strong>Pasang</strong>. Aplikasi boleh dibuka dari menu Mula / Dock.']);
+            }
+        }
+
+        function openDownloadModal() {
+            renderDownloadModal();
+            document.getElementById('download-modal').classList.remove('hidden');
+        }
+        function closeDownloadModal() {
+            document.getElementById('download-modal').classList.add('hidden');
         }
 
         /* ===== Semak sama ada semua fail (halaman, pustaka, 179 suara) sudah disimpan untuk luar talian ===== */
@@ -3214,6 +3339,7 @@
                 for (const u of need) if (!(await caches.match(u, { ignoreSearch: true }))) missing.push(u);
                 if (!missing.length && navigator.serviceWorker.controller) {
                     badge.classList.remove('hidden'); badge.classList.add('flex');
+                    if (!document.getElementById('download-modal').classList.contains('hidden')) renderDownloadModal();
                     return;
                 }
                 // Lengkapkan fail yang tertinggal (service worker menyimpannya semasa dimuat)
@@ -3229,7 +3355,9 @@
             updateNetStatus();
             switchTab('nota');
             CloudSync.flush();
-            if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+            if (window.INLINE_AUDIO) {
+                const b = document.getElementById('offline-ready'); b.classList.remove('hidden'); b.classList.add('flex');
+            } else if ('serviceWorker' in navigator && location.protocol !== 'file:') {
                 navigator.serviceWorker.register('sw.js').catch(() => {});
                 checkOfflineReady();
             }

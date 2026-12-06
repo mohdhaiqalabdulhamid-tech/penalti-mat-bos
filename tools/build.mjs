@@ -87,4 +87,40 @@ sw = sw.replace(/const CACHE_VERSION = '[^']*';/, `const CACHE_VERSION = 'matbos
 if (!sw.includes('./vendor/three.min.js')) throw new Error('Gagal kemas kini sw.js');
 fs.writeFileSync(path.join(DIST, 'sw.js'), sw);
 console.log(`✓ sw.js CACHE_VERSION=matbos-${ver}, ${local.length} pustaka lokal`);
+// ===== Kod QR pautan aplikasi (pakej npm 'qrcode', dipasang oleh Vercel) =====
+const siteUrl = 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'penalti-mat-bos-rho.vercel.app');
+try {
+  const QR = (await import('qrcode')).default;
+  fs.writeFileSync(path.join(DIST, 'icons/qr.svg'), await QR.toString(siteUrl, { type: 'svg', margin: 1, color: { dark: '#064e3b', light: '#ffffff' } }));
+  console.log('✓ icons/qr.svg -> ' + siteUrl);
+} catch (e) { console.warn('! Kod QR dilangkau: ' + e.message); }
+
+// ===== Fail luar talian tunggal (.html) — semua pustaka, fon & suara dalam satu fail =====
+{
+  const read = f => fs.readFileSync(path.join(DIST, f));
+  const js = f => '<script>\n' + read(f).toString('utf8').replace(/<\/script/gi, '<\\/script') + '\n</script>';
+  let fontsCss = read('vendor/fonts.css').toString('utf8')
+    .replace(/url\((fonts\/[^)]+)\)/g, (m, f) => `url(data:font/woff2;base64,${read('vendor/' + f).toString('base64')})`);
+  const audio = {};
+  for (const k of JSON.parse(read('audio/manifest.json')).kunci) audio[k] = read(`audio/${k}.mp3`).toString('base64');
+  const icon = 'data:image/png;base64,' + read('icons/icon-192.png').toString('base64');
+
+  let one = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
+  const sub = (re, val) => { const before = one; one = one.replace(re, () => val); if (one === before) throw new Error('Fail luar talian: tidak jumpa ' + re); };
+  sub('<script src="config.js"></script>', js('config.js'));
+  sub('<script src="js/voice-text.js"></script>', '<script>window.INLINE_AUDIO=' + JSON.stringify(audio) + ';</script>\n' + js('js/voice-text.js'));
+  sub('<script src="vendor/tailwind.js"></script>', js('vendor/tailwind.js'));
+  sub('<script src="vendor/three.min.js"></script>', js('vendor/three.min.js'));
+  sub('<script src="vendor/Tone.js"></script>', js('vendor/Tone.js'));
+  sub('<link rel="stylesheet" href="vendor/fontawesome.css">', '<style>\n' + read('vendor/fontawesome.css') + '\n</style>');
+  sub('<link href="vendor/fonts.css" rel="stylesheet">', '<style>\n' + fontsCss + '\n</style>');
+  one = one.replace(/<link rel="manifest"[^>]*>\s*/, '')
+           .replace(/<link rel="(icon|apple-touch-icon)"[^>]*>/g, '')
+           .replace('<meta name="theme-color"', `<link rel="icon" href="${icon}">\n    <meta name="theme-color"`)
+           .replace(/src="icons\/icon-192\.png"/g, `src="${icon}"`);
+  if (/(src|href)="(vendor|js|audio|config)\//.test(one)) throw new Error('Fail luar talian masih merujuk fail luar');
+  fs.mkdirSync(path.join(DIST, 'muat-turun'), { recursive: true });
+  fs.writeFileSync(path.join(DIST, 'muat-turun/penalti-mat-bos-offline.html'), one);
+  console.log(`✓ muat-turun/penalti-mat-bos-offline.html (${(Buffer.byteLength(one) / 1048576).toFixed(1)} MB)`);
+}
 console.log('Siap: dist/');

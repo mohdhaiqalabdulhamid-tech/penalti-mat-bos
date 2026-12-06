@@ -69,6 +69,19 @@
           "value": "application/manifest+json"
         }
       ]
+    },
+    {
+      "source": "/muat-turun/:path*",
+      "headers": [
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=\"Penalti-MAT-BOS-offline.html\""
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
     }
   ]
 }
