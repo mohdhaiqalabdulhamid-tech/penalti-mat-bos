@@ -11,6 +11,7 @@ const SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
+  './icons/favicon-48.png',
   './audio/manifest.json',
 ];
 // Pustaka luar (CDN) — disimpan semasa pemasangan supaya grafik 3D, bunyi & gaya berfungsi tanpa internet
