@@ -76,6 +76,7 @@ html = html.replace(/<link href="https:\/\/fonts\.googleapis\.com\/css2[^"]*" re
 console.log(`✓ vendor/fonts.css + ${fontUrls.length} fail fon`);
 
 if (/https:\/\/(cdn\.|cdnjs\.|fonts\.g)/.test(html)) throw new Error('Masih ada pautan CDN dalam index.html');
+html = html.replace('__BUILD__', (process.env.VERCEL_GIT_COMMIT_SHA || Date.now().toString(36)).slice(0, 7));
 fs.writeFileSync(path.join(DIST, 'index.html'), html);
 
 // Service worker: simpan pustaka lokal, tiada CDN, versi cache ikut commit

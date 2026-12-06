@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Penalti MAT BOS - Kata Sendi Nama (Tahun 3)</title>
+    <title>Penalti MAT BOS — Kata Sendi Nama Dari &amp; Daripada (Tahun 3)</title>
     <meta name="description" content="Belajar Kata Sendi Nama DARI (MAT) &amp; DARIPADA (BOS) Tahun 3 melalui nota, kuiz dan permainan penalti 3D.">
     <!-- Pratonton pautan (WhatsApp, Telegram, Facebook, Google Classroom) -->
     <meta property="og:type" content="website">
@@ -12,19 +12,17 @@
     <meta property="og:title" content="Penalti MAT BOS — Kata Sendi Nama Dari &amp; Daripada (Tahun 3)">
     <meta property="og:description" content="Nota bersuara, kuiz 10 soalan &amp; permainan penalti 3D. Boleh dipasang dan dimainkan tanpa internet.">
     <meta property="og:url" content="https://penalti-mat-bos-rho.vercel.app/">
-    <meta property="og:image" content="https://penalti-mat-bos-rho.vercel.app/icons/og-image.jpg">
-    <meta property="og:image:secure_url" content="https://penalti-mat-bos-rho.vercel.app/icons/og-image.jpg">
+    <meta name="app-build" content="__BUILD__">
+    <meta property="og:image" content="https://penalti-mat-bos-rho.vercel.app/icons/og-logo-v2.jpg">
+    <meta property="og:image:secure_url" content="https://penalti-mat-bos-rho.vercel.app/icons/og-logo-v2.jpg">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="Logo Penalti MAT BOS — dari &amp; daripada">
-    <meta property="og:image" content="https://penalti-mat-bos-rho.vercel.app/icons/og-square.jpg">
-    <meta property="og:image:width" content="600">
-    <meta property="og:image:height" content="600">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Penalti MAT BOS — Kata Sendi Nama Tahun 3">
     <meta name="twitter:description" content="Nota bersuara, kuiz &amp; permainan penalti 3D. Boleh dimainkan tanpa internet.">
-    <meta name="twitter:image" content="https://penalti-mat-bos-rho.vercel.app/icons/og-image.jpg">
+    <meta name="twitter:image" content="https://penalti-mat-bos-rho.vercel.app/icons/og-logo-v2.jpg">
     <link rel="canonical" href="https://penalti-mat-bos-rho.vercel.app/">
     <!-- PWA: boleh dipasang & berfungsi luar talian (Android, iPhone/iPad, Windows, macOS, Chromebook) -->
     <link rel="manifest" href="manifest.webmanifest">
@@ -1861,6 +1859,10 @@
                     <p class="font-display font-bold text-white"><i class="fa-solid fa-qrcode text-brandYellow mr-1"></i> Kongsi dengan murid</p>
                     <img id="dl-qr" src="icons/qr.svg" alt="Kod QR aplikasi" class="w-32 h-32 mx-auto bg-white rounded-xl p-1.5" onerror="this.style.display='none'">
                     <p id="dl-url" class="text-[11px] text-brandYellow font-mono break-all"></p>
+                    <div class="flex flex-wrap justify-center gap-2 pt-1">
+                        <button onclick="shareApp('whatsapp')" class="btn-kid btn-green px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"><i class="fa-brands fa-whatsapp text-base"></i> WhatsApp</button>
+                        <button onclick="shareApp()" class="btn-kid btn-blue px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"><i class="fa-solid fa-share-nodes"></i> Kongsi</button>
+                    </div>
                 </div>
             </div>
 
@@ -3289,7 +3291,7 @@
             const d = detectDevice();
             const fileMode = !!window.INLINE_AUDIO;
             document.getElementById('dl-device').innerText = d.name + (d.firefox ? ' · Firefox' : d.safari ? ' · Safari' : '');
-            const url = fileMode ? 'https://penalti-mat-bos-rho.vercel.app' : location.origin + location.pathname.replace(/index\.html$/, '');
+            const url = shareLink();
             document.getElementById('dl-url').innerText = url;
             if (fileMode) document.getElementById('dl-qr').style.display = 'none';
             document.getElementById('dl-file-card').classList.toggle('hidden', fileMode);
@@ -3331,6 +3333,20 @@
             } else {
                 steps.innerHTML = ol(['Klik ikon pasang <i class="fa-solid fa-desktop text-brandYellow"></i> di hujung kanan bar alamat (Chrome / Edge).', 'Atau menu <strong>⋮ → Simpan dan kongsi → Pasang Penalti MAT BOS</strong>.', 'Klik <strong>Pasang</strong>. Aplikasi boleh dibuka dari menu Mula / Dock.']);
             }
+        }
+
+        /* Kongsi pautan berversi (?v=build) supaya WhatsApp/Telegram memaparkan pratonton logo terkini */
+        function shareLink() {
+            const b = (document.querySelector('meta[name="app-build"]') || {}).content || '';
+            return 'https://penalti-mat-bos-rho.vercel.app/' + (b && b !== '__BUILD__' ? '?v=' + b : '');
+        }
+        async function shareApp(target) {
+            const link = shareLink();
+            const text = 'Jom main Penalti MAT BOS! ⚽ Belajar Kata Sendi Nama DARI & DARIPADA (Tahun 3). Boleh dipasang & dimainkan tanpa internet:';
+            if (target === 'whatsapp') { window.open('https://wa.me/?text=' + encodeURIComponent(text + '\n' + link), '_blank', 'noopener'); return; }
+            if (navigator.share) { try { await navigator.share({ title: 'Penalti MAT BOS', text, url: link }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+            try { await navigator.clipboard.writeText(text + ' ' + link); alert('Pautan disalin. Tampal di WhatsApp / Google Classroom.'); }
+            catch (e) { prompt('Salin pautan ini:', link); }
         }
 
         function openDownloadModal() {
