@@ -1,0 +1,3209 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Penalti MAT BOS - Kata Sendi Nama (Tahun 3)</title>
+    <meta name="description" content="Belajar Kata Sendi Nama DARI (MAT) &amp; DARIPADA (BOS) Tahun 3 melalui nota, kuiz dan permainan penalti 3D.">
+    <!-- PWA: boleh dipasang & berfungsi luar talian (Android, iPhone/iPad, Windows, macOS, Chromebook) -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#0a3d1b">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="MAT BOS">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <!-- Tetapan sambungan Google Apps Script -->
+    <script src="config.js"></script>
+    <script>
+        // Senyapkan mesej konsol untuk developer sahaja (Tailwind CDN & sepanduk Tone.js)
+        window.TONE_SILENCE_LOGGING = true;
+        (function () {
+            const w = console.warn;
+            console.warn = function (m) {
+                if (typeof m === 'string' && m.indexOf('cdn.tailwindcss.com should not be used in production') !== -1) return;
+                return w.apply(console, arguments);
+            };
+        })();
+    </script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <!-- FontAwesome (salinan lokal, ikon berfungsi luar talian) -->
+    <link rel="stylesheet" href="vendor/fontawesome.css">
+    <!-- Google Fonts for Kids (Fredoka, Outfit & Plus Jakarta Sans) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Outfit:wght@500;700;800;900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+    <!-- Three.js untuk Stadium 3D -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <!-- Tone.js untuk Kesan Bunyi -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <!-- ===================== MODULE 1: VOICE TEXT HELPER =====================
+         Dikongsi dengan tools/ (skrip jana audio ElevenLabs). Kunci fail MP3 = audioKey(ayat). -->
+    <script src="js/voice-text.js"></script>
+
+    <!-- ===================== MODULE 2: PLAYERS 3D ARTICULATION ===================== -->
+    <script>
+    (function () {
+        'use strict';
+        const lerp = (a, b, t) => a + (b - a) * t;
+
+        function canvasTex(w, h, draw) {
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            draw(c.getContext('2d'), w, h);
+            const t = new THREE.CanvasTexture(c);
+            t.anisotropy = 4;
+            return t;
+        }
+
+        function jerseyTexture(k) {
+            return canvasTex(1024, 512, (g, W, H) => {
+                g.fillStyle = k.jersey;
+                g.fillRect(0, 0, W, H);
+                g.save();
+                g.globalAlpha = 0.18;
+                g.fillStyle = k.trim;
+                for (let x = -H; x < W + H; x += 70) {
+                    g.beginPath(); g.moveTo(x, H); g.lineTo(x + 26, H); g.lineTo(x + 26 + H * 0.6, 0); g.lineTo(x + H * 0.6, 0); g.closePath(); g.fill();
+                }
+                g.restore();
+                g.fillStyle = k.trim;
+                g.fillRect(0, 0, W, 26);
+                g.fillRect(0, H - 18, W, 18);
+                g.textAlign = 'center'; g.textBaseline = 'middle';
+                const outlineText = (txt, x, y, size, maxW) => {
+                    g.font = `900 ${size}px Arial Black, Arial, sans-serif`;
+                    if (maxW) {
+                        const w = g.measureText(txt).width;
+                        if (w > maxW) { size = Math.floor(size * maxW / w); g.font = `900 ${size}px Arial Black, Arial, sans-serif`; }
+                    }
+                    g.lineWidth = size * 0.12; g.strokeStyle = k.numOutline; g.strokeText(txt, x, y);
+                    g.fillStyle = k.numColor; g.fillText(txt, x, y);
+                };
+                [0, W].forEach(x => outlineText(String(k.number), x, H * 0.42, 150));
+                outlineText(k.name, W / 2, H * 0.2, 70, 300);
+                outlineText(String(k.number), W / 2, H * 0.58, 230);
+            });
+        }
+
+        function makePlayer(k) {
+            const root = new THREE.Group();
+            const M = (c) => new THREE.MeshLambertMaterial({ color: c });
+            const skin = M(k.skin), shorts = M(k.shorts), sock = M(k.sock), boot = M(k.boot), jersey = M(k.jersey), trim = M(k.trim);
+            const hairM = M(k.hair);
+            const add = (parent, geo, mat, x = 0, y = 0, z = 0) => {
+                const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m;
+            };
+            const G = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+            const j = {};
+
+            const baseHipY = 0.98;
+            j.hips = G(root, 0, baseHipY, 0);
+            const pelvis = add(j.hips, new THREE.CylinderGeometry(0.165, 0.175, 0.2, 20), shorts, 0, 0.02, 0);
+            pelvis.scale.z = 0.72;
+
+            j.spine = G(j.hips, 0, 0.08, 0);
+            const torsoMat = new THREE.MeshLambertMaterial({ map: jerseyTexture(k) });
+            const torso = add(j.spine, new THREE.CylinderGeometry(0.215, 0.158, 0.58, 32, 1, false), [torsoMat, jersey, jersey], 0, 0.29, 0);
+            torso.scale.z = 0.6;
+            [-1, 1].forEach(s => { const cap = add(j.spine, new THREE.SphereGeometry(0.085, 16, 12), jersey, s * 0.2, 0.53, 0); cap.scale.set(1, 0.8, 0.9); });
+            add(j.spine, new THREE.CylinderGeometry(0.1, 0.12, 0.04, 16), trim, 0, 0.585, 0).scale.z = 0.7;
+            add(j.spine, new THREE.CylinderGeometry(0.05, 0.058, 0.1, 12), skin, 0, 0.63, 0);
+
+            j.head = G(j.spine, 0, 0.66, 0);
+            const head = add(j.head, new THREE.SphereGeometry(0.112, 24, 20), skin, 0, 0.115, 0);
+            head.scale.set(0.95, 1.12, 1.0);
+            const face = G(j.head, 0, 0.115, 0);
+            const white = M(0xffffff), dark = M(0x1a1a1a), lip = M(0x8a3b2e);
+            [-1, 1].forEach(s => {
+                add(face, new THREE.SphereGeometry(0.019, 10, 8), white, s * 0.04, 0.018, 0.093);
+                add(face, new THREE.SphereGeometry(0.011, 8, 6), dark, s * 0.04, 0.018, 0.108);
+                const brow = add(face, new THREE.BoxGeometry(0.048, 0.01, 0.012), hairM, s * 0.041, 0.05, 0.1);
+                brow.rotation.z = -s * 0.15;
+                const ear = add(face, new THREE.SphereGeometry(0.03, 10, 8), skin, s * 0.104, 0.0, 0.0);
+                ear.scale.set(0.45, 1, 0.75);
+            });
+            const nose = add(face, new THREE.ConeGeometry(0.019, 0.05, 10), skin, 0, -0.006, 0.112);
+            nose.rotation.x = Math.PI / 2.4;
+            add(face, new THREE.BoxGeometry(0.045, 0.008, 0.008), lip, 0, -0.05, 0.098);
+
+            if (k.hairStyle === 'spike') {
+                const cap = add(j.head, new THREE.SphereGeometry(0.116, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.15), hairM, 0, 0.13, -0.004);
+                cap.scale.set(0.98, 1.0, 1.02);
+                const fade = add(j.head, new THREE.SphereGeometry(0.114, 24, 6, 0, Math.PI * 2, Math.PI / 2.4, 0.42), M(k.hairFade), 0, 0.115, 0);
+                fade.scale.set(0.97, 1.12, 1.01);
+                for (let i = 0; i < 11; i++) {
+                    const a = (i / 11) * Math.PI * 2;
+                    const r = i < 5 ? 0.035 : 0.065;
+                    const sp = add(j.head, new THREE.ConeGeometry(0.03, 0.09, 6), hairM, Math.cos(a) * r, 0.235, Math.sin(a) * r * 0.9 - 0.005);
+                    sp.rotation.set(-0.5 + Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.4);
+                }
+                const front = add(j.head, new THREE.ConeGeometry(0.04, 0.1, 6), hairM, 0, 0.23, 0.05);
+                front.rotation.x = 0.7;
+            } else if (k.hairStyle === 'ponytail') {
+                const cap = add(j.head, new THREE.SphereGeometry(0.119, 24, 14, 0, Math.PI * 2, 0, Math.PI / 1.85), hairM, 0, 0.125, -0.006);
+                cap.scale.set(1.01, 1.06, 1.03);
+                // Sanggul & ekor kuda di belakang kepala
+                add(j.head, new THREE.SphereGeometry(0.034, 12, 10), M(k.trim), 0, 0.145, -0.118);
+                const tail = add(j.head, new THREE.ConeGeometry(0.042, 0.22, 12), hairM, 0, 0.045, -0.145);
+                tail.rotation.x = 0.24;
+            } else {
+                const cap = add(j.head, new THREE.SphereGeometry(0.12, 24, 14, 0, Math.PI * 2, 0, Math.PI / 1.9), hairM, 0, 0.125, -0.008);
+                cap.scale.set(1.02, 1.05, 1.04);
+                for (let i = 0; i < 14; i++) {
+                    const a = Math.random() * Math.PI * 2, b = Math.random() * 0.9;
+                    add(j.head, new THREE.SphereGeometry(0.03, 8, 6), hairM, Math.cos(a) * Math.sin(b) * 0.11, 0.13 + Math.cos(b) * 0.11, Math.sin(a) * Math.sin(b) * 0.11 - 0.01);
+                }
+            }
+
+            const sleeveLong = !!k.longSleeves;
+            ['l', 'r'].forEach(side => {
+                const s = side === 'l' ? -1 : 1;
+                const sh = j[side + 'Sh'] = G(j.spine, s * 0.225, 0.51, 0);
+                add(sh, new THREE.CapsuleGeometry(0.05, 0.2, 4, 10), jersey, 0, -0.14, 0);
+                const el = j[side + 'El'] = G(sh, 0, -0.29, 0);
+                add(el, new THREE.CapsuleGeometry(0.043, 0.17, 4, 10), sleeveLong ? jersey : skin, 0, -0.13, 0);
+                if (sleeveLong) add(el, new THREE.CylinderGeometry(0.047, 0.047, 0.03, 10), trim, 0, -0.24, 0);
+                if (k.gloves) {
+                    const gl = add(el, new THREE.SphereGeometry(0.075, 14, 10), M(k.gloves), 0, -0.33, 0.01);
+                    gl.scale.set(1.05, 1.4, 0.62);
+                    add(el, new THREE.CylinderGeometry(0.058, 0.058, 0.05, 12), M(k.gloveBand), 0, -0.26, 0);
+                    const th = add(el, new THREE.CapsuleGeometry(0.022, 0.05, 3, 6), M(k.gloves), -s * 0.06, -0.3, 0.03);
+                    th.rotation.z = s * 0.6;
+                } else {
+                    add(el, new THREE.SphereGeometry(0.048, 12, 10), skin, 0, -0.3, 0).scale.set(0.9, 1.2, 0.7);
+                }
+            });
+
+            ['l', 'r'].forEach(side => {
+                const s = side === 'l' ? -1 : 1;
+                const hp = j[side + 'Hip'] = G(j.hips, s * 0.095, -0.04, 0);
+                add(hp, new THREE.CylinderGeometry(0.092, 0.085, 0.22, 14), shorts, 0, -0.09, 0);
+                add(hp, new THREE.CapsuleGeometry(0.072, 0.28, 4, 10), skin, 0, -0.24, 0);
+                const kn = j[side + 'Kn'] = G(hp, 0, -0.46, 0);
+                add(kn, new THREE.CapsuleGeometry(0.06, 0.3, 4, 10), sock, 0, -0.2, 0);
+                add(kn, new THREE.CylinderGeometry(0.066, 0.066, 0.04, 12), trim, 0, -0.04, 0);
+                const foot = G(kn, 0, -0.44, 0);
+                add(foot, new THREE.BoxGeometry(0.105, 0.075, 0.27), boot, 0, 0, 0.055);
+                add(foot, new THREE.BoxGeometry(0.11, 0.022, 0.275), M(0xffffff), 0, -0.042, 0.055);
+                const swoosh = add(foot, new THREE.BoxGeometry(0.112, 0.018, 0.13), M(k.bootAccent), 0, 0.005, 0.05);
+                swoosh.rotation.x = 0.25;
+            });
+
+            const gl = new THREE.Vector3(), gr = new THREE.Vector3();
+            return {
+                root, j, baseHipY,
+                setName(name) {
+                    if (!name || name === k.name) return;
+                    k.name = name;
+                    const old = torsoMat.map;
+                    torsoMat.map = jerseyTexture(k);
+                    torsoMat.needsUpdate = true;
+                    old.dispose();
+                },
+                glovesWorld(out) {
+                    j.lEl.localToWorld(gl.set(0, -0.33, 0.05));
+                    j.rEl.localToWorld(gr.set(0, -0.33, 0.05));
+                    return out.copy(gl).add(gr).multiplyScalar(0.5);
+                },
+            };
+        }
+
+        const JOINTS = ['hips', 'spine', 'head', 'lSh', 'rSh', 'lEl', 'rEl', 'lHip', 'rHip', 'lKn', 'rKn'];
+        function pose(over) {
+            const p = { hipsY: 0 };
+            JOINTS.forEach(n => { p[n] = [0, 0, 0]; });
+            return Object.assign(p, over);
+        }
+
+        function applyPose(pl, p, k) {
+            pl.j.hips.position.y = lerp(pl.j.hips.position.y, pl.baseHipY + p.hipsY, k);
+            for (const n of JOINTS) {
+                const r = pl.j[n].rotation, v = p[n];
+                r.x = lerp(r.x, v[0], k); r.y = lerp(r.y, v[1], k); r.z = lerp(r.z, v[2], k);
+            }
+        }
+
+        const P = {
+            stand: (t) => pose({
+                lSh: [0, 0, -0.12], rSh: [0, 0, 0.12], lEl: [-0.15, 0, 0], rEl: [-0.15, 0, 0],
+                spine: [0.02, 0, Math.sin(t * 1.6) * 0.02], hipsY: Math.sin(t * 3.2) * 0.008,
+            }),
+            keeperReady: (t) => pose({
+                hipsY: -0.16 + Math.abs(Math.sin(t * 4)) * 0.02,
+                spine: [0.32, 0, 0], head: [-0.3, 0, 0],
+                lSh: [-0.75, 0, -0.55], rSh: [-0.75, 0, 0.55], lEl: [-0.55, 0, 0], rEl: [-0.55, 0, 0],
+                lHip: [-0.5, 0, -0.18], rHip: [-0.5, 0, 0.18], lKn: [0.95, 0, 0], rKn: [0.95, 0, 0],
+            }),
+            keeperClap: (t) => {
+                const c = (Math.sin(t * 22) + 1) / 2;
+                return pose({
+                    hipsY: -0.06,
+                    spine: [0.15, 0, 0], head: [-0.2, 0, 0],
+                    lSh: [-1.35, 0, lerp(-0.45, 0.22, c)], rSh: [-1.35, 0, lerp(0.45, -0.22, c)],
+                    lEl: [-0.25, 0, 0], rEl: [-0.25, 0, 0],
+                    lHip: [-0.25, 0, -0.1], rHip: [-0.25, 0, 0.1], lKn: [0.45, 0, 0], rKn: [0.45, 0, 0],
+                });
+            },
+            keeperDive: () => pose({
+                spine: [0, 0, 0], head: [0, 0, 0],
+                lSh: [-0.2, 0, -2.95], rSh: [-0.2, 0, 2.95], lEl: [0, 0, 0], rEl: [0, 0, 0],
+                lHip: [0.1, 0, -0.28], rHip: [0.1, 0, 0.18], lKn: [0.35, 0, 0], rKn: [0.15, 0, 0],
+            }),
+            keeperJump: () => pose({
+                hipsY: 0, spine: [-0.1, 0, 0], head: [-0.35, 0, 0],
+                lSh: [-0.3, 0, -2.85], rSh: [-0.3, 0, 2.85],
+                lHip: [-0.2, 0, -0.1], rHip: [-0.2, 0, 0.1], lKn: [0.5, 0, 0], rKn: [0.5, 0, 0],
+            }),
+            handsOnHead: (t) => pose({
+                spine: [0.22, 0, 0], head: [0.4, Math.sin(t * 5) * 0.35, 0],
+                lSh: [-0.35, 0, -2.45], rSh: [-0.35, 0, 2.45], lEl: [0, 0, -2.05], rEl: [0, 0, 2.05],
+                lHip: [0, 0, -0.06], rHip: [0, 0, 0.06],
+            }),
+            holdBallHigh: (t) => pose({
+                hipsY: Math.max(0, Math.sin(t * 7)) * 0.05,
+                spine: [-0.12, 0, 0], head: [-0.4, 0, 0],
+                lSh: [-0.4, 0, -2.65], rSh: [-0.4, 0, 2.65], lEl: [-0.3, 0, 0.35], rEl: [-0.3, 0, -0.35],
+                lHip: [Math.sin(t * 7) * 0.2, 0, -0.08], rHip: [-Math.sin(t * 7) * 0.2, 0, 0.08],
+                lKn: [0.2, 0, 0], rKn: [0.2, 0, 0],
+            }),
+            run: (t) => {
+                const f = t * 15, s = Math.sin(f);
+                return pose({
+                    hipsY: -0.04 + Math.abs(Math.cos(f)) * 0.05,
+                    spine: [0.28, 0, 0], head: [-0.2, 0, 0],
+                    lHip: [-0.8 * s, 0, -0.04], rHip: [0.8 * s, 0, 0.04],
+                    lKn: [0.35 + 0.75 * Math.max(0, s), 0, 0], rKn: [0.35 + 0.75 * Math.max(0, -s), 0, 0],
+                    lSh: [0.75 * s, 0, -0.15], rSh: [-0.75 * s, 0, 0.15], lEl: [-1.4, 0, 0], rEl: [-1.4, 0, 0],
+                });
+            },
+            strike: (u) => {
+                const back = Math.min(1, u * 2), fwd = Math.max(0, (u - 0.35) / 0.65);
+                return pose({
+                    hipsY: -0.06,
+                    spine: [lerp(0.35, -0.12, fwd), 0, lerp(0, -0.15, fwd)], head: [0.2, 0, 0],
+                    lHip: [-0.3, 0, -0.08], lKn: [0.4, 0, 0],
+                    rHip: [lerp(lerp(0, 0.85, back), -1.45, fwd), 0, 0.06],
+                    rKn: [lerp(lerp(0.3, 1.5, back), 0.1, fwd), 0, 0],
+                    lSh: [-0.2, 0, -1.15], lEl: [-0.3, 0, 0],
+                    rSh: [lerp(0.6, -0.5, fwd), 0, 0.55], rEl: [-0.6, 0, 0],
+                });
+            },
+            celebrate: (t) => {
+                const pump = (Math.sin(t * 9) + 1) / 2;
+                return pose({
+                    hipsY: Math.max(0, Math.sin(t * 9)) * 0.08,
+                    spine: [-0.15, 0, 0], head: [-0.35, 0, 0],
+                    lSh: [-0.2, 0, -2.75], lEl: [0, 0, 0],
+                    rSh: [lerp(-0.4, -1.2, pump), 0, 0.5], rEl: [lerp(-2.2, -1.2, pump), 0, 0],
+                    lHip: [-0.3 * pump, 0, -0.08], rHip: [0, 0, 0.08], lKn: [0.6 * pump, 0, 0],
+                });
+            },
+        };
+
+        window.Players3D = { makePlayer, applyPose, P };
+    })();
+    </script>
+
+    <!-- ===================== MODULE 3: GAME 3D ENGINE ===================== -->
+    <script>
+    (function () {
+        'use strict';
+
+        const GOAL_W = 7.32, GOAL_H = 2.44, NET_D = 1.9;
+        const SPOT_Z = 11, BALL_R = 0.17;
+        const KICK_TIME = 0.65;
+
+        let renderer, scene, camera, canvasEl, opts = {};
+        let ball, ballShadow, aimRing, aimDot, keeper, kicker, backNet, flags = [];
+        const confetti = [];
+        const clock = new THREE.Clock();
+        const raycaster = new THREE.Raycaster();
+        const goalPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+        const pointer = new THREE.Vector2();
+        let running = false, built = false, pendingName = null;
+        let pendingCustomization = { jersey: '#0ea5e9', trim: '#ffffff', numColor: '#ffffff', numOutline: '#0c4a6e', sock: '#0ea5e9', gender: 'boy' };
+        let aimPoint = null, lockedAim = null;
+        let shakeT = 0, netBulge = 0, netVel = 0, idleT = 0;
+
+        const kick = {
+            active: false, t: 0, isCorrect: false,
+            from: new THREE.Vector3(), ctrl: new THREE.Vector3(), to: new THREE.Vector3(),
+            phase: 'idle',
+            vel: new THREE.Vector3(),
+            ft: 0, cb: {}, keeperPlan: null,
+        };
+
+        function canvasTex(w, h, draw) {
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            draw(c.getContext('2d'), w, h);
+            const t = new THREE.CanvasTexture(c);
+            t.anisotropy = 4;
+            return t;
+        }
+
+        function grassTexture() {
+            const t = canvasTex(256, 512, (g, w, h) => {
+                const stripes = 8;
+                for (let i = 0; i < stripes; i++) {
+                    g.fillStyle = i % 2 ? '#2f9a46' : '#38ad52';
+                    g.fillRect(0, (h / stripes) * i, w, h / stripes);
+                }
+                for (let i = 0; i < 9000; i++) {
+                    g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,40,0' : '180,255,160'},${Math.random() * 0.08})`;
+                    g.fillRect(Math.random() * w, Math.random() * h, 2, 3);
+                }
+            });
+            t.wrapS = t.wrapT = THREE.RepeatWrapping;
+            t.repeat.set(6, 6);
+            return t;
+        }
+
+        function ballTexture() {
+            return canvasTex(512, 256, (g, w, h) => {
+                g.fillStyle = '#ffffff';
+                g.fillRect(0, 0, w, h);
+                const penta = (cx, cy, r, sx) => {
+                    g.beginPath();
+                    for (let i = 0; i < 5; i++) {
+                        const a = -Math.PI / 2 + i * (Math.PI * 2 / 5);
+                        g.lineTo(cx + Math.cos(a) * r * sx, cy + Math.sin(a) * r);
+                    }
+                    g.closePath();
+                    g.fill();
+                };
+                g.fillStyle = '#111827';
+                penta(w * 0.25, h * 0.02, 22, 4); penta(w * 0.75, h * 0.98, 22, 4);
+                for (let i = 0; i < 5; i++) {
+                    penta((i + 0.0) * w / 5 + 20, h * 0.3, 26, 1.3);
+                    penta((i + 0.5) * w / 5 + 20, h * 0.7, 26, 1.3);
+                }
+                g.strokeStyle = 'rgba(0,0,0,0.25)';
+                g.lineWidth = 2;
+                for (let i = 0; i < 10; i++) { g.beginPath(); g.moveTo(i * w / 10, 0); g.lineTo(i * w / 10 + 30, h); g.stroke(); }
+            });
+        }
+
+        function skyTexture() {
+            return canvasTex(16, 512, (g, w, h) => {
+                const gr = g.createLinearGradient(0, 0, 0, h);
+                gr.addColorStop(0, '#1e5fb4');
+                gr.addColorStop(0.55, '#5fb4ef');
+                gr.addColorStop(0.8, '#bfe6fb');
+                gr.addColorStop(1, '#e8f7ff');
+                g.fillStyle = gr;
+                g.fillRect(0, 0, w, h);
+            });
+        }
+
+        function crowdTexture() {
+            const t = canvasTex(512, 256, (g, w, h) => {
+                g.fillStyle = '#20263a';
+                g.fillRect(0, 0, w, h);
+                const colors = ['#facc15', '#f97316', '#ec4899', '#22d3ee', '#a78bfa', '#ffffff', '#10b981', '#ef4444', '#3b82f6'];
+                for (let row = 0; row < 16; row++) {
+                    g.fillStyle = row % 2 ? '#2b3350' : '#323b5c';
+                    g.fillRect(0, row * 16 + 11, w, 5);
+                    for (let col = 0; col < 46; col++) {
+                        if (Math.random() < 0.1) continue;
+                        const x = col * 11.2 + (row % 2) * 5 + Math.random() * 2;
+                        const y = row * 16 + 6;
+                        g.fillStyle = colors[(Math.random() * colors.length) | 0];
+                        g.fillRect(x - 3.5, y, 7, 7);
+                        g.fillStyle = ['#8d5524', '#c68642', '#e0ac69', '#f1c27d'][(Math.random() * 4) | 0];
+                        g.beginPath(); g.arc(x, y - 1, 3, 0, Math.PI * 2); g.fill();
+                    }
+                }
+            });
+            t.wrapS = THREE.RepeatWrapping;
+            return t;
+        }
+
+        function boardTexture(text, bg, fg) {
+            const t = canvasTex(2048, 128, (g, w, h) => {
+                const gr = g.createLinearGradient(0, 0, w, 0);
+                gr.addColorStop(0, bg[0]); gr.addColorStop(1, bg[1]);
+                g.fillStyle = gr;
+                g.fillRect(0, 0, w, h);
+                g.fillStyle = fg;
+                g.font = 'bold 74px Fredoka, Arial Rounded MT Bold, Arial, sans-serif';
+                g.textBaseline = 'middle';
+                const tw = g.measureText(text).width + 80;
+                for (let x = 20; x < w; x += tw) g.fillText(text, x, h / 2 + 4);
+            });
+            t.wrapS = THREE.RepeatWrapping;
+            return t;
+        }
+
+        function buildScene() {
+            scene = new THREE.Scene();
+            scene.background = skyTexture();
+            scene.fog = new THREE.Fog(0xbfe6fb, 45, 110);
+
+            scene.add(new THREE.HemisphereLight(0xdff3ff, 0x2f7a3a, 0.75));
+            const sun = new THREE.DirectionalLight(0xffffff, 0.95);
+            sun.position.set(-8, 18, 14);
+            sun.castShadow = true;
+            sun.shadow.mapSize.set(1024, 1024);
+            Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -6, near: 1, far: 50 });
+            sun.shadow.bias = -0.0008;
+            scene.add(sun);
+
+            const pitch = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.MeshLambertMaterial({ map: grassTexture() }));
+            pitch.rotation.x = -Math.PI / 2;
+            pitch.position.z = 20;
+            pitch.receiveShadow = true;
+            scene.add(pitch);
+
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const line = (x1, z1, x2, z2) => {
+                const len = Math.hypot(x2 - x1, z2 - z1);
+                const m = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.12), lineMat);
+                m.rotation.x = -Math.PI / 2;
+                m.rotation.z = -Math.atan2(z2 - z1, x2 - x1);
+                m.position.set((x1 + x2) / 2, 0.012, (z1 + z2) / 2);
+                scene.add(m);
+            };
+            line(-40, 0, 40, 0);
+            line(-20.16, 0, -20.16, 16.5); line(20.16, 0, 20.16, 16.5); line(-20.16, 16.5, 20.16, 16.5);
+            line(-9.16, 0, -9.16, 5.5); line(9.16, 0, 9.16, 5.5); line(-9.16, 5.5, 9.16, 5.5);
+            const spot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 24), lineMat);
+            spot.rotation.x = -Math.PI / 2; spot.position.set(0, 0.013, SPOT_Z);
+            scene.add(spot);
+            const a0 = Math.asin(5.5 / 9.15);
+            const arc = new THREE.Mesh(new THREE.RingGeometry(9.09, 9.21, 64, 1, Math.PI + a0, Math.PI - 2 * a0), lineMat);
+            arc.rotation.x = -Math.PI / 2; arc.position.set(0, 0.012, SPOT_Z);
+            scene.add(arc);
+
+            buildGoal();
+            buildStadium();
+            buildPlayers();
+            buildBall();
+            buildAim();
+        }
+
+        function buildGoal() {
+            const postMat = new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 80 });
+            const r = 0.065;
+            const post = (x) => {
+                const p = new THREE.Mesh(new THREE.CylinderGeometry(r, r, GOAL_H + r, 16), postMat);
+                p.position.set(x, (GOAL_H + r) / 2, 0);
+                p.castShadow = true;
+                scene.add(p);
+            };
+            post(-GOAL_W / 2); post(GOAL_W / 2);
+            const bar = new THREE.Mesh(new THREE.CylinderGeometry(r, r, GOAL_W + 2 * r, 16), postMat);
+            bar.rotation.z = Math.PI / 2;
+            bar.position.set(0, GOAL_H, 0);
+            bar.castShadow = true;
+            scene.add(bar);
+
+            const frameMat = new THREE.MeshLambertMaterial({ color: 0xd1d5db });
+            const tube = (a, b) => {
+                const dir = new THREE.Vector3().subVectors(b, a);
+                const m = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, dir.length(), 8), frameMat);
+                m.position.copy(a).add(b).multiplyScalar(0.5);
+                m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+                scene.add(m);
+            };
+            const V = (x, y, z) => new THREE.Vector3(x, y, z);
+            const hw = GOAL_W / 2;
+            tube(V(-hw, GOAL_H, 0), V(-hw, GOAL_H * 0.8, -NET_D)); tube(V(hw, GOAL_H, 0), V(hw, GOAL_H * 0.8, -NET_D));
+            tube(V(-hw, GOAL_H * 0.8, -NET_D), V(-hw, 0, -NET_D)); tube(V(hw, GOAL_H * 0.8, -NET_D), V(hw, 0, -NET_D));
+            tube(V(-hw, 0, -NET_D), V(-hw, 0, 0)); tube(V(hw, 0, -NET_D), V(hw, 0, 0));
+
+            const netMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 });
+            const grid = (c00, c10, c01, c11, nu, nv) => {
+                const pts = [];
+                const P = (u, v) => new THREE.Vector3()
+                    .addScaledVector(c00, (1 - u) * (1 - v)).addScaledVector(c10, u * (1 - v))
+                    .addScaledVector(c01, (1 - u) * v).addScaledVector(c11, u * v);
+                for (let i = 0; i <= nu; i++) { const u = i / nu; pts.push(P(u, 0), P(u, 1)); }
+                for (let j = 0; j <= nv; j++) { const v = j / nv; pts.push(P(0, v), P(1, v)); }
+                return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), netMat);
+            };
+            const top = GOAL_H * 0.8;
+            scene.add(grid(V(-hw, GOAL_H, 0), V(hw, GOAL_H, 0), V(-hw, top, -NET_D), V(hw, top, -NET_D), 48, 12));
+            scene.add(grid(V(-hw, 0, 0), V(-hw, 0, -NET_D), V(-hw, GOAL_H, 0), V(-hw, top, -NET_D), 12, 16));
+            scene.add(grid(V(hw, 0, 0), V(hw, 0, -NET_D), V(hw, GOAL_H, 0), V(hw, top, -NET_D), 12, 16));
+            backNet = grid(V(-hw, 0, 0), V(hw, 0, 0), V(-hw, top, 0), V(hw, top, 0), 48, 14);
+            backNet.position.z = -NET_D;
+            scene.add(backNet);
+        }
+
+        function buildStadium() {
+            const boardA = boardTexture('⚽ PENALTI MAT BOS   •   DARI = MASA • ARAH • TEMPAT   •   DARIPADA = BANDING • ORANG • SUMBER', ['#065f46', '#0e7490'], '#fde047');
+            const boardB = boardTexture('★ JOM BELAJAR KATA SENDI NAMA ★ TAHUN 3 ★', ['#7c3aed', '#db2777'], '#ffffff');
+            const board = (tex, w, x, z, rotY, repeat) => {
+                tex = tex.clone(); tex.needsUpdate = true; tex.repeat.set(repeat, 1);
+                const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, 0.15),
+                    [0, 0, 0, 0, 0, 0].map((_, i) => i === 4 ? new THREE.MeshBasicMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0x111827 })));
+                m.position.set(x, 0.45, z);
+                m.rotation.y = rotY;
+                scene.add(m);
+                return m;
+            };
+            flags.push(board(boardA, 44, 0, -4.2, 0, 1.4).material[4].map);
+            flags.push(board(boardB, 30, -24, 8, Math.PI / 2, 1).material[4].map);
+            flags.push(board(boardB, 30, 24, 8, -Math.PI / 2, 1).material[4].map);
+
+            const crowd = crowdTexture();
+            const stand = (w, d, x, z, rotY) => {
+                const g = new THREE.Group();
+                for (let i = 0; i < 6; i++) {
+                    const tex = crowd.clone(); tex.needsUpdate = true; tex.repeat.set(w / 22, 0.6); tex.offset.x = Math.random();
+                    const step = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, d / 6),
+                        [0, 0, 0, 0, 0, 0].map((_, k) => k === 4 ? new THREE.MeshLambertMaterial({ map: tex }) : new THREE.MeshLambertMaterial({ color: 0x374151 })));
+                    step.position.set(0, 0.8 + i * 1.6, -i * d / 6);
+                    g.add(step);
+                }
+                const roof = new THREE.Mesh(new THREE.BoxGeometry(w, 0.4, d * 0.9), new THREE.MeshLambertMaterial({ color: 0xe5e7eb }));
+                roof.position.set(0, 12, -d * 0.55);
+                g.add(roof);
+                g.position.set(x, 0, z);
+                g.rotation.y = rotY;
+                scene.add(g);
+            };
+            stand(70, 14, 0, -11, 0);
+            stand(50, 14, -30, 16, Math.PI / 2);
+            stand(50, 14, 30, 16, -Math.PI / 2);
+
+            const towerMat = new THREE.MeshLambertMaterial({ color: 0x9ca3af });
+            const lampMat = new THREE.MeshBasicMaterial({ color: 0xfffbe6 });
+            [[-28, -14], [28, -14]].forEach(([x, z]) => {
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 26, 8), towerMat);
+                pole.position.set(x, 13, z);
+                scene.add(pole);
+                const lamp = new THREE.Mesh(new THREE.BoxGeometry(5, 2.5, 0.6), lampMat);
+                lamp.position.set(x, 26.5, z + 0.4);
+                lamp.lookAt(0, 0, 10);
+                scene.add(lamp);
+            });
+        }
+
+        function buildPlayers() {
+            keeper = Players3D.makePlayer({
+                jersey: '#ffd60a', trim: '#111827', numColor: '#111827', numOutline: '#ffffff', number: 17, name: 'MAT BOS',
+                shorts: 0x111827, sock: '#ffd60a', boot: 0xff2d95, bootAccent: 0x22d3ee,
+                skin: 0xb5793f, hair: 0x15100a, hairFade: 0x4a3a2a, hairStyle: 'spike',
+                longSleeves: true, gloves: 0xffffff, gloveBand: 0x84cc16,
+            });
+            keeper.root.position.set(0, 0, 0.45);
+            keeper.state = 'ready'; keeper.stateT = 0;
+            scene.add(keeper.root);
+
+            createKickerMesh();
+        }
+
+        function createKickerMesh() {
+            const prevState = kicker ? kicker.state : 'idle';
+            const prevStateT = kicker ? kicker.stateT : 0;
+            const prevPos = kicker ? kicker.root.position.clone() : new THREE.Vector3(0.95, 0, 13.3);
+            const prevRotY = kicker ? kicker.root.rotation.y : Math.PI;
+            if (kicker) scene.remove(kicker.root);
+
+            const isGirl = pendingCustomization.gender === 'girl';
+            kicker = Players3D.makePlayer({
+                jersey: pendingCustomization.jersey,
+                trim: pendingCustomization.trim,
+                numColor: pendingCustomization.numColor,
+                numOutline: pendingCustomization.numOutline,
+                number: 10,
+                name: pendingName || 'MAT BOS',
+                shorts: 0xffffff,
+                sock: pendingCustomization.sock,
+                boot: isGirl ? 0xff2d95 : 0x84cc16,
+                bootAccent: isGirl ? 0xffe600 : 0x111827,
+                skin: isGirl ? 0xdca574 : 0xd29a63,
+                hair: 0x1b1b1b,
+                hairFade: 0x333333,
+                hairStyle: isGirl ? 'ponytail' : 'curly',
+                longSleeves: false,
+            });
+            kicker.root.position.copy(prevPos);
+            kicker.root.rotation.y = prevRotY;
+            kicker.state = prevState;
+            kicker.stateT = prevStateT;
+            scene.add(kicker.root);
+        }
+
+        function buildBall() {
+            ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 32, 24), new THREE.MeshPhongMaterial({ map: ballTexture(), shininess: 40 }));
+            ball.castShadow = false;
+            scene.add(ball);
+            ballShadow = new THREE.Mesh(new THREE.CircleGeometry(BALL_R * 1.1, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 }));
+            ballShadow.rotation.x = -Math.PI / 2;
+            scene.add(ballShadow);
+        }
+
+        function buildAim() {
+            aimRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 40), new THREE.MeshBasicMaterial({ color: 0xffe600, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthTest: false }));
+            aimDot = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20), new THREE.MeshBasicMaterial({ color: 0xff007a, depthTest: false }));
+            aimRing.renderOrder = aimDot.renderOrder = 10;
+            aimRing.add(aimDot);
+            aimRing.visible = false;
+            scene.add(aimRing);
+        }
+
+        const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const easeOut = t => 1 - Math.pow(1 - t, 3);
+
+        function goalPointFromEvent(e) {
+            const rect = canvasEl.getBoundingClientRect();
+            const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+            const cy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+            pointer.set((cx / rect.width) * 2 - 1, -(cy / rect.height) * 2 + 1);
+            raycaster.setFromCamera(pointer, camera);
+            const p = new THREE.Vector3();
+            if (!raycaster.ray.intersectPlane(goalPlane, p)) return null;
+            const inside = Math.abs(p.x) < GOAL_W / 2 - 0.12 && p.y > 0.12 && p.y < GOAL_H - 0.12;
+            return inside ? p : null;
+        }
+
+        function spawnConfetti() {
+            const colors = [0xffe600, 0xff007a, 0x00d2ff, 0x10b981, 0x8b5cf6, 0xff7a00, 0xffffff];
+            for (let i = 0; i < 140; i++) {
+                const m = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.07), new THREE.MeshBasicMaterial({ color: colors[i % colors.length], side: THREE.DoubleSide, transparent: true }));
+                m.position.set((Math.random() - 0.5) * GOAL_W, GOAL_H + 0.3 + Math.random() * 0.5, 0.2);
+                m.userData = {
+                    v: new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 5, 1 + Math.random() * 4),
+                    spin: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10),
+                    life: 2.6 + Math.random(),
+                };
+                scene.add(m);
+                confetti.push(m);
+            }
+        }
+
+        function clearConfetti() {
+            confetti.splice(0).forEach(m => { scene.remove(m); m.geometry.dispose(); m.material.dispose(); });
+        }
+
+        function resize() {
+            if (!renderer) return;
+            const w = canvasEl.clientWidth || 800, h = canvasEl.clientHeight || 500;
+            renderer.setSize(w, h, false);
+            camera.aspect = w / h;
+            const needHalfW = camera.aspect < 0.8 ? 4.25 : camera.aspect < 1.2 ? 4.8 : 5.6, dist = camera.position.z;
+            const hfov = 2 * Math.atan(needHalfW / dist);
+            const vfov = 2 * Math.atan(Math.tan(hfov / 2) / camera.aspect) * 180 / Math.PI;
+            camera.fov = clamp(Math.max(38, vfov), 38, 75);
+            camera.updateProjectionMatrix();
+        }
+
+        const RUN_TIME = 0.55, STRIKE_TIME = 0.3, CONTACT_AT = RUN_TIME + STRIKE_TIME * 0.45;
+        const KICKER_START = new THREE.Vector3(0.95, 0, 13.3);
+        const KICKER_PLANT = new THREE.Vector3(0.16, 0, 11.32);
+        const tmpV = new THREE.Vector3();
+
+        function yawTo(from, to) { return Math.atan2(to.x - from.x, to.z - from.z); }
+        function angLerp(a, b, t) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; }
+
+        function updateKeeper(dt, k) {
+            const K = keeper, P = Players3D.P;
+            const st = K.state;
+            K.stateT += dt;
+            const t = K.stateT, R = K.root;
+
+            if (st === 'ready') {
+                R.position.x = lerp(R.position.x, Math.sin(idleT * 1.3) * 0.85, 0.08);
+                R.position.y = lerp(R.position.y, 0, 0.2);
+                R.rotation.z = lerp(R.rotation.z, 0, 0.2);
+                const cyc = idleT % 4.5;
+                Players3D.applyPose(K, cyc > 3.6 ? P.keeperClap(idleT) : P.keeperReady(idleT), k);
+            } else if (st === 'prep') {
+                R.position.x = lerp(R.position.x, 0, 0.12);
+                const hop = Math.max(0, Math.sin((t / RUN_TIME) * Math.PI * 2));
+                R.position.y = hop * 0.22;
+                Players3D.applyPose(K, P.keeperClap(t), Math.min(1, k * 2));
+            } else if (st === 'dive') {
+                const u = clamp(t / 0.5, 0, 1), e = easeOut(u);
+                R.position.x = lerp(K.from.x, K.to.x, e);
+                R.position.y = Math.sin(u * Math.PI) * K.arc + K.to.y * e;
+                R.rotation.z = K.angle * e;
+                Players3D.applyPose(K, K.centre ? P.keeperJump() : P.keeperDive(), Math.min(1, k * 3));
+                if (u >= 1 && K.next) { K.landedAt = 0; setKeeperState(K.next === 'hold' ? 'down-hold' : 'down-sad'); }
+            } else if (st === 'down-hold' || st === 'down-sad') {
+                const lie = 0.45;
+                if (t > lie) {
+                    const u = clamp((t - lie) / 0.45, 0, 1);
+                    R.rotation.z = lerp(K.angle, 0, easeOut(u));
+                    R.position.y = lerp(K.to.y, 0, easeOut(u));
+                    if (u >= 1) setKeeperState(st === 'down-hold' ? 'celebrate' : 'sad');
+                } else if (!K.centre) {
+                    R.position.y = lerp(R.position.y, Math.max(0.12, K.to.y * 0.3), 0.2);
+                }
+                Players3D.applyPose(K, st === 'down-hold' ? P.holdBallHigh(t) : P.keeperDive(), k);
+            } else if (st === 'celebrate') {
+                R.position.y = Math.max(0, Math.sin(t * 7)) * 0.12;
+                R.rotation.y = lerp(R.rotation.y, Math.sin(t * 3) * 0.3, 0.1);
+                Players3D.applyPose(K, P.holdBallHigh(t), k);
+            } else if (st === 'sad') {
+                R.position.y = 0;
+                R.rotation.y = lerp(R.rotation.y, 0, 0.1);
+                Players3D.applyPose(K, P.handsOnHead(t), k);
+            }
+        }
+
+        function setKeeperState(s) { keeper.state = s; keeper.stateT = 0; }
+
+        function updateKicker(dt, k) {
+            const S = kicker, P = Players3D.P, R = S.root;
+            S.stateT += dt;
+            const t = S.stateT;
+            if (S.state === 'idle') {
+                R.position.lerp(KICKER_START, 0.2);
+                R.rotation.y = angLerp(R.rotation.y, yawTo(KICKER_START, ball.position), 0.15);
+                Players3D.applyPose(S, P.stand(idleT), k);
+            } else if (S.state === 'run') {
+                const u = clamp(t / RUN_TIME, 0, 1);
+                R.position.lerpVectors(KICKER_START, KICKER_PLANT, u);
+                R.rotation.y = angLerp(yawTo(KICKER_START, KICKER_PLANT), Math.PI, u * u);
+                Players3D.applyPose(S, P.run(t), Math.min(1, k * 2.5));
+                if (u >= 1) { S.state = 'strike'; S.stateT = 0; }
+            } else if (S.state === 'strike') {
+                const u = clamp(t / STRIKE_TIME, 0, 1);
+                R.rotation.y = angLerp(R.rotation.y, Math.PI, 0.3);
+                R.position.z = KICKER_PLANT.z - easeOut(Math.max(0, u - 0.4)) * 0.25;
+                Players3D.applyPose(S, P.strike(u), Math.min(1, k * 4));
+                if (u >= 1) { S.state = 'follow'; S.stateT = 0; }
+            } else if (S.state === 'follow') {
+                Players3D.applyPose(S, P.stand(idleT), k * 0.6);
+            } else if (S.state === 'celebrate') {
+                R.rotation.y = angLerp(R.rotation.y, 0.35, 0.06);
+                R.position.x = lerp(R.position.x, 1.6, 0.02);
+                R.position.y = Math.max(0, Math.sin(t * 9)) * 0.1;
+                Players3D.applyPose(S, P.celebrate(t), k);
+            } else if (S.state === 'sad') {
+                R.position.y = 0;
+                R.position.x = lerp(R.position.x, 1.5, 0.03);
+                R.rotation.y = angLerp(R.rotation.y, Math.PI, 0.1);
+                Players3D.applyPose(S, P.handsOnHead(t), k);
+            }
+        }
+
+        function update(dt) {
+            idleT += dt;
+            const k = 1 - Math.exp(-dt * 12);
+
+            updateKeeper(dt, k);
+            updateKicker(dt, k);
+
+            if (!kick.active) {
+                ball.position.set(0, BALL_R, SPOT_Z);
+                ball.rotation.y += dt * 0.3;
+            } else {
+                kick.t += dt;
+                if (kick.phase === 'runup') {
+                    if (kick.t >= CONTACT_AT) {
+                        kick.phase = 'flight';
+                        kick.ft = 0;
+                        if (kick.cb.onContact) kick.cb.onContact();
+                        Object.assign(keeper, kick.keeperPlan);
+                        keeper.from = keeper.root.position.clone();
+                        setKeeperState('dive');
+                    }
+                } else if (kick.phase === 'flight') {
+                    kick.ft += dt;
+                    const t = clamp(kick.ft / KICK_TIME, 0, 1);
+                    const u = 1 - t;
+                    ball.position.set(
+                        u * u * kick.from.x + 2 * u * t * kick.ctrl.x + t * t * kick.to.x,
+                        u * u * kick.from.y + 2 * u * t * kick.ctrl.y + t * t * kick.to.y,
+                        u * u * kick.from.z + 2 * u * t * kick.ctrl.z + t * t * kick.to.z);
+                    ball.rotation.x -= dt * 22;
+                    ball.rotation.z += dt * 6;
+                    if (!kick.isCorrect && t > 0.82) {
+                        keeper.glovesWorld(tmpV);
+                        ball.position.lerp(tmpV, (t - 0.82) / 0.18);
+                    }
+                    if (t >= 1) {
+                        if (kick.isCorrect) {
+                            kick.phase = 'net';
+                            kick.vel.set(0, 0, -7);
+                            netVel = -3.2;
+                            shakeT = 0.35;
+                            spawnConfetti();
+                            kicker.state = 'celebrate'; kicker.stateT = 0;
+                        } else {
+                            kick.phase = 'caught';
+                            shakeT = 0.12;
+                            kicker.state = 'sad'; kicker.stateT = 0;
+                        }
+                        if (kick.cb.onArrive) kick.cb.onArrive();
+                    }
+                } else if (kick.phase === 'net') {
+                    ball.position.addScaledVector(kick.vel, dt);
+                    kick.vel.multiplyScalar(Math.pow(0.02, dt));
+                    kick.vel.y -= 9.8 * dt;
+                    if (ball.position.z < -NET_D + BALL_R + 0.1) { ball.position.z = -NET_D + BALL_R + 0.1; kick.vel.z = 0; }
+                    if (ball.position.y < BALL_R) { ball.position.y = BALL_R; kick.vel.y *= -0.35; }
+                } else if (kick.phase === 'caught') {
+                    keeper.glovesWorld(tmpV);
+                    ball.position.lerp(tmpV, 0.6);
+                }
+            }
+
+            netVel += (-netBulge * 60 - netVel * 6) * dt;
+            netBulge += netVel * dt;
+            backNet.position.z = -NET_D + netBulge * 0.35;
+            backNet.scale.set(1, 1, 1);
+
+            ballShadow.position.set(ball.position.x, 0.014, ball.position.z);
+            const s = clamp(1 - (ball.position.y - BALL_R) / 3, 0.35, 1);
+            ballShadow.scale.setScalar(s);
+            ballShadow.material.opacity = 0.35 * s;
+
+            const target = lockedAim || aimPoint;
+            aimRing.visible = !!target && !kick.active;
+            if (aimRing.visible) {
+                aimRing.position.set(target.x, target.y, 0.05);
+                const pulse = 1 + Math.sin(idleT * 6) * 0.08;
+                aimRing.scale.setScalar(lockedAim ? 1.15 : pulse);
+            }
+
+            for (let i = confetti.length - 1; i >= 0; i--) {
+                const m = confetti[i], d = m.userData;
+                d.v.y -= 6 * dt; d.v.multiplyScalar(Math.pow(0.4, dt));
+                m.position.addScaledVector(d.v, dt);
+                m.rotation.x += d.spin.x * dt; m.rotation.y += d.spin.y * dt;
+                d.life -= dt;
+                m.material.opacity = clamp(d.life, 0, 1);
+                if (d.life <= 0 || m.position.y < 0) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); confetti.splice(i, 1); }
+            }
+
+            flags.forEach((t, i) => { t.offset.x = (t.offset.x + dt * (i ? 0.03 : 0.02)) % 1; });
+
+            shakeT = Math.max(0, shakeT - dt);
+            const sh = shakeT * 0.12;
+            camera.position.set(Math.sin(idleT * 0.3) * 0.15 + (Math.random() - 0.5) * sh, 2.6 + (Math.random() - 0.5) * sh, 20.5);
+            camera.lookAt(0, -0.65, 0);
+        }
+
+        function loop() {
+            if (!running) return;
+            if (opts.isActive && !opts.isActive()) { running = false; return; }
+            const dt = Math.min(clock.getDelta(), 0.1);
+            update(dt);
+            renderer.render(scene, camera);
+            requestAnimationFrame(loop);
+        }
+
+        function init(canvas, options) {
+            opts = options || {};
+            if (!built || canvasEl !== canvas) {
+                canvasEl = canvas;
+                renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                camera = new THREE.PerspectiveCamera(45, 1.6, 0.1, 200);
+                camera.position.set(0, 2.6, 20.5);
+                buildScene();
+                built = true;
+
+                const move = e => { if (!kick.active && !lockedAim) aimPoint = goalPointFromEvent(e); };
+                canvas.addEventListener('pointermove', move);
+                canvas.addEventListener('pointerleave', () => { aimPoint = null; });
+                canvas.addEventListener('pointerdown', e => {
+                    if (kick.active || lockedAim) return;
+                    const p = goalPointFromEvent(e);
+                    if (!p) { if (opts.onMiss) opts.onMiss(); return; }
+                    aimPoint = p;
+                    if (opts.onShoot) opts.onShoot({ x: p.x, y: p.y, z: 0 });
+                });
+            }
+            resize();
+            if (window.ResizeObserver && !canvasEl._ro) { canvasEl._ro = new ResizeObserver(() => resize()); canvasEl._ro.observe(canvasEl); }
+            if (!running) { running = true; clock.getDelta(); loop(); }
+        }
+
+        function reset() {
+            if (!built) return;
+            kick.active = false;
+            kick.phase = 'idle';
+            kick.t = 0;
+            lockedAim = null;
+            aimPoint = null;
+            ball.position.set(0, BALL_R, SPOT_Z);
+            ball.rotation.set(0, 0, 0);
+            keeper.root.rotation.set(0, 0, 0);
+            keeper.root.position.y = 0;
+            setKeeperState('ready');
+            kicker.state = 'idle'; kicker.stateT = 0;
+            kicker.root.position.copy(KICKER_START);
+            clearConfetti();
+        }
+
+        function lockAim(target) { lockedAim = target ? new THREE.Vector3(target.x, target.y, 0) : null; }
+
+        function doKick(target, isCorrect, cb) {
+            if (!built) return;
+            lockedAim = null;
+            kick.active = true;
+            kick.isCorrect = isCorrect;
+            kick.phase = 'runup';
+            kick.t = 0;
+            kick.cb = cb || {};
+            kick.from.set(0, BALL_R, SPOT_Z);
+            const tx = clamp(target.x, -GOAL_W / 2 + 0.25, GOAL_W / 2 - 0.25);
+            const ty = clamp(target.y, BALL_R + 0.05, GOAL_H - 0.25);
+            kick.to.set(tx, ty, isCorrect ? -0.35 : 0.55);
+            kick.ctrl.set(tx * 0.45 + (Math.random() - 0.5) * 0.8, Math.max(ty, 0.6) + 0.7, SPOT_Z * 0.45);
+
+            let plan;
+            if (isCorrect) {
+                const side = Math.abs(tx) < 0.9 ? (Math.random() < 0.5 ? -1 : 1) : -Math.sign(tx);
+                plan = { to: { x: side * 1.8, y: 0.25 }, angle: -side * 1.25, arc: 0.5, centre: false, next: 'sad' };
+            } else if (Math.abs(tx) < 0.9) {
+                plan = { to: { x: tx, y: clamp(ty - 2.35, 0, 0.7) }, angle: 0, arc: 0.3, centre: true, next: 'hold' };
+            } else {
+                const s = Math.sign(tx), ang = ty > 1.6 ? 0.75 : 1.15, reach = 2.35 * Math.sin(ang);
+                plan = { to: { x: clamp(tx - s * reach, -2.6, 2.6), y: clamp(ty - 2.35 * Math.cos(ang), 0, 1.0) }, angle: -s * ang, arc: 0.4, centre: false, next: 'hold' };
+            }
+            kick.keeperPlan = plan;
+
+            setKeeperState('prep');
+            kicker.state = 'run'; kicker.stateT = 0;
+            if (!running) { running = true; clock.getDelta(); loop(); }
+        }
+
+        window.Game3D = {
+            GOAL_W, GOAL_H,
+            init, reset, lockAim,
+            kick: doKick,
+            isBusy: () => kick.active || !!lockedAim,
+            resize,
+            setPlayerName(name) { pendingName = name; if (kicker) kicker.setName(name); },
+            customizePlayer(cfg) {
+                Object.assign(pendingCustomization, cfg || {});
+                if (built) createKickerMesh();
+            },
+        };
+    })();
+    </script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brandYellow: '#FFE600',
+                        brandOrange: '#FF7A00',
+                        brandPink: '#FF007A',
+                        brandPurple: '#8B5CF6',
+                        brandBlue: '#00D2FF',
+                        brandGreen: '#10B981',
+                        pitchDark: '#0a3d1b',
+                        pitchLight: '#15803d'
+                    },
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                        display: ['Fredoka', 'cursive'],
+                        outfit: ['Outfit', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: linear-gradient(135deg, #092e16 0%, #115e2e 40%, #0d4722 80%, #06200f 100%);
+            min-height: 100vh;
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        .font-display { font-family: 'Fredoka', cursive; }
+        .font-outfit { font-family: 'Outfit', sans-serif; }
+
+        .glass-card {
+            background: rgba(18, 56, 30, 0.82);
+            backdrop-filter: blur(14px);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 12px 35px rgba(0, 0, 0, 0.4);
+        }
+
+        .glass-nav {
+            background: rgba(10, 35, 18, 0.92);
+            backdrop-filter: blur(12px);
+            border-bottom: 2px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .login-backdrop {
+            background: linear-gradient(135deg, rgba(6, 32, 15, 0.95) 0%, rgba(13, 71, 34, 0.98) 100%);
+            backdrop-filter: blur(16px);
+        }
+
+        .btn-kid {
+            transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.15s ease;
+            position: relative;
+            user-select: none;
+        }
+        .btn-kid:hover { transform: translateY(-3px) scale(1.03); }
+        .btn-kid:active { transform: translateY(2px) scale(0.97); }
+
+        .btn-yellow {
+            background: linear-gradient(180deg, #FFE600 0%, #FFA800 100%);
+            color: #3B1B00;
+            box-shadow: 0 6px 0 #C47A00, 0 10px 20px rgba(255, 168, 0, 0.4);
+            border: 2px solid #FFF599;
+        }
+
+        .btn-green {
+            background: linear-gradient(180deg, #10B981 0%, #059669 100%);
+            color: #FFFFFF;
+            box-shadow: 0 6px 0 #046C4B, 0 10px 20px rgba(16, 185, 129, 0.4);
+            border: 2px solid #A7F3D0;
+        }
+
+        .btn-purple {
+            background: linear-gradient(180deg, #A855F7 0%, #7E22CE 100%);
+            color: #FFFFFF;
+            box-shadow: 0 6px 0 #581C87, 0 10px 20px rgba(168, 85, 247, 0.4);
+            border: 2px solid #E9D5FF;
+        }
+
+        .btn-blue {
+            background: linear-gradient(180deg, #00D2FF 0%, #0088FF 100%);
+            color: #002B4D;
+            box-shadow: 0 6px 0 #005B9E, 0 10px 20px rgba(0, 210, 255, 0.4);
+            border: 2px solid #BAE6FD;
+        }
+
+        .btn-red {
+            background: linear-gradient(180deg, #EF4444 0%, #B91C1C 100%);
+            color: #FFFFFF;
+            box-shadow: 0 6px 0 #7F1D1D, 0 10px 20px rgba(239, 68, 68, 0.4);
+            border: 2px solid #FCA5A5;
+        }
+
+        .pitch-bg {
+            background-color: #15803d;
+            background-image: repeating-linear-gradient(
+                0deg,
+                #15803d,
+                #15803d 45px,
+                #166534 45px,
+                #166534 90px
+            );
+        }
+
+        .modal-backdrop {
+            background: rgba(5, 20, 10, 0.88);
+            backdrop-filter: blur(10px);
+        }
+
+        @keyframes float-slow {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-8px) rotate(1deg); }
+        }
+        .animate-float { animation: float-slow 3s infinite ease-in-out; }
+
+        @keyframes pulse-glow {
+            0%, 100% { filter: drop-shadow(0 0 10px rgba(255, 230, 0, 0.6)); }
+            50% { filter: drop-shadow(0 0 25px rgba(255, 230, 0, 0.95)); }
+        }
+        .glow-title { animation: pulse-glow 2.5s infinite; }
+
+        html { -webkit-text-size-adjust: 100%; }
+        body { min-height: 100dvh; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+        button, a, select { touch-action: manipulation; }
+        .fixed.inset-0.z-50 { overflow-y: auto; align-items: safe center; }
+        .fixed.inset-0.z-50 > .glass-card { margin-top: auto; margin-bottom: auto; }
+        #penaltyCanvas { height: clamp(260px, calc(100dvh - 210px), 720px); aspect-ratio: auto; }
+        @media (max-width: 639px) {
+            #penaltyCanvas { height: clamp(300px, 62dvh, 560px); }
+            #game-stats > div { padding: 0.35rem 0.25rem; }
+            #game-stats > div > span:first-child { font-size: 9px; }
+            .glass-card.animate-float { animation: none; }
+        }
+        @media (max-height: 520px) and (orientation: landscape) {
+            header.sticky { position: static; }
+            #penaltyCanvas { height: calc(100dvh - 24px); min-height: 240px; }
+            .fixed.inset-0.z-50 > .glass-card { padding: 1rem; }
+            .fixed.inset-0.z-50 > .glass-card > * + * { margin-top: 0.6rem; }
+        }
+        @media (min-width: 1536px) {
+            #penaltyCanvas { height: clamp(500px, calc(100dvh - 230px), 820px); }
+        }
+
+        /* iPhone/iPad berlekuk & mod aplikasi (standalone) */
+        header.sticky { padding-top: env(safe-area-inset-top); }
+        footer { padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+        @media (hover: none) { .btn-kid:hover { transform: none; } }
+        input, select, textarea { font-size: max(16px, 1em); } /* elak iOS zum automatik */
+        #net-status { transition: opacity .3s; }
+
+        ::-webkit-scrollbar { width: 10px; }
+        ::-webkit-scrollbar-track { background: #092e16; }
+        ::-webkit-scrollbar-thumb { background: #10B981; border-radius: 6px; border: 2px solid #092e16; }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen selection:bg-brandYellow selection:text-black">
+
+    <header class="sticky top-0 z-40 glass-nav">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2 py-2 lg:py-0 lg:h-20">
+                <!-- App Logo & Title -->
+                <div class="flex items-center space-x-2 sm:space-x-3 cursor-pointer min-w-0" onclick="switchTab('nota')">
+                    <div class="hidden min-[370px]:flex shrink-0 w-10 h-10 sm:w-14 sm:h-14 text-xl sm:text-2xl bg-gradient-to-tr from-brandYellow via-amber-400 to-yellow-200 rounded-2xl flex items-center justify-center text-emerald-950 font-black text-2xl shadow-xl border-2 border-white transform -rotate-6 hover:rotate-0 transition">
+                        ⚽
+                    </div>
+                    <div>
+                        <h1 class="font-display text-lg min-[400px]:text-xl sm:text-3xl font-extrabold whitespace-nowrap tracking-wide text-brandYellow drop-shadow-md glow-title flex items-center space-x-2">
+                            <span>PENALTI</span>
+                            <span class="text-white bg-gradient-to-r from-pink-500 to-purple-500 px-1.5 sm:px-2.5 py-0.5 rounded-xl text-sm min-[400px]:text-base sm:text-xl transform rotate-2 inline-block">MAT BOS</span>
+                        </h1>
+                        <p class="text-xs text-emerald-300 font-bold hidden md:block">Kata Sendi Nama <em>Dari</em> &amp; <em>Daripada</em> (Tahun 3)</p>
+                    </div>
+                </div>
+
+                <!-- Navigation Tabs -->
+                <nav class="order-3 lg:order-none w-full lg:w-auto flex gap-1 sm:gap-3 bg-black/40 p-1.5 rounded-2xl border border-white/20">
+                    <button id="nav-nota" onclick="switchTab('nota')" class="flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold transition-all flex items-center space-x-2 btn-yellow">
+                        <i class="fa-solid fa-book-open-reader text-base"></i>
+                        <span>Nota</span>
+                    </button>
+                    <button id="nav-kuiz" onclick="switchTab('kuiz')" class="flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold text-emerald-200 hover:text-white transition-all flex items-center space-x-2">
+                        <i class="fa-solid fa-pen-ruler text-base"></i>
+                        <span>Kuiz</span>
+                    </button>
+                    <button id="nav-game" onclick="switchTab('game')" class="flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold text-emerald-200 hover:text-white transition-all flex items-center space-x-2">
+                        <i class="fa-solid fa-trophy text-brandYellow text-base"></i>
+                        <span>Permainan</span>
+                    </button>
+                </nav>
+
+                <!-- Student Profile Pill, Audio & Logout Buttons -->
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button id="student-pill-btn" onclick="openProfileModal()" class="px-2.5 sm:px-3 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 border-2 border-amber-300 flex items-center space-x-2 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
+                        <i class="fa-solid fa-user-graduate text-brandYellow text-lg"></i>
+                        <span id="current-student-display" class="hidden sm:inline font-display max-w-[7rem] xl:max-w-[11rem] truncate">Log Masuk</span>
+                    </button>
+
+                    <button id="logout-header-btn" onclick="handleLogout()" class="hidden px-2.5 sm:px-3 py-2 rounded-2xl bg-red-600/90 border-2 border-red-400 flex items-center space-x-1 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                        <span class="hidden xl:inline">Log Keluar</span>
+                    </button>
+
+                    <span id="net-status" title="Status sambungan" class="hidden px-2 py-2 rounded-2xl bg-black/50 border-2 border-amber-400 text-amber-300 text-xs font-bold items-center gap-1">
+                        <i class="fa-solid fa-wifi"></i><span class="hidden md:inline">Luar Talian</span>
+                    </span>
+                    <button id="install-btn" onclick="installApp()" title="Pasang aplikasi" class="hidden px-2.5 sm:px-3 py-2 rounded-2xl bg-purple-700/90 border-2 border-purple-300 items-center space-x-2 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
+                        <i class="fa-solid fa-download"></i><span class="hidden xl:inline">Pasang</span>
+                    </button>
+
+                    <button id="audio-toggle-btn" onclick="toggleAudio()" class="px-2.5 sm:px-3 py-2 rounded-2xl bg-emerald-900/90 border-2 border-emerald-400 flex items-center space-x-2 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
+                        <i id="audio-icon" class="fa-solid fa-volume-high text-brandYellow text-lg"></i>
+                        <span id="audio-status-text" class="hidden xl:inline">Audio On</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- LOGIN MODAL -->
+    <div id="login-modal" class="fixed inset-0 z-50 login-backdrop flex items-center justify-center p-4">
+        <div class="glass-card max-w-md w-full rounded-3xl p-6 sm:p-10 border-4 border-brandYellow shadow-2xl text-center space-y-6 animate-float relative overflow-hidden">
+            <div class="absolute -right-10 -top-10 text-brandYellow opacity-10 text-9xl">
+                ⚽
+            </div>
+
+            <div class="w-20 h-20 bg-gradient-to-tr from-brandYellow to-amber-400 rounded-3xl flex items-center justify-center text-emerald-950 font-black text-4xl shadow-xl mx-auto border-2 border-white transform -rotate-6">
+                ⚽
+            </div>
+
+            <div>
+                <h2 class="font-display text-2xl sm:text-3xl font-black text-brandYellow">LOG MASUK MURID</h2>
+                <p class="text-xs sm:text-sm text-emerald-200 mt-1 font-semibold">Sila masukkan nama anda untuk rekod markah dan pencapaian.</p>
+            </div>
+
+            <form onsubmit="handleStudentLogin(event); return false;" class="space-y-4">
+                <div class="text-left space-y-1">
+                    <label for="student-name-input" class="text-xs font-bold text-brandYellow uppercase tracking-wider block ml-1">Nama Murid:</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user-astronaut absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400 text-lg"></i>
+                        <input type="text" id="student-name-input" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();handleStudentLogin();}" placeholder="Contoh: Haiqal" 
+                            class="w-full pl-12 pr-4 py-3.5 bg-emerald-950/90 border-2 border-emerald-500 rounded-2xl text-white font-bold text-sm focus:outline-none focus:border-brandYellow focus:ring-2 focus:ring-brandYellow/50 transition">
+                    </div>
+                </div>
+
+                <button type="button" onclick="handleStudentLogin()" class="w-full btn-kid btn-yellow font-display font-extrabold py-4 rounded-2xl text-base sm:text-lg flex items-center justify-center space-x-2 shadow-xl">
+                    <i class="fa-solid fa-right-to-bracket text-xl"></i>
+                    <span>LOG MASUK &amp; MULA</span>
+                </button>
+            </form>
+
+            <p class="text-[11px] text-emerald-300/80 italic">Rekod pencapaian kuiz dan permainan anda akan disimpan sepanjang sesi ini.</p>
+        </div>
+    </div>
+
+    <!-- PROFILE MODAL -->
+    <div id="profile-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-card max-w-md w-full rounded-3xl p-6 sm:p-8 border-2 border-amber-400 shadow-2xl space-y-5">
+            <div class="flex items-center justify-between border-b border-emerald-700 pb-3">
+                <h3 class="font-display text-xl font-bold text-brandYellow flex items-center space-x-2">
+                    <i class="fa-solid fa-address-card text-amber-400"></i>
+                    <span>Kad Laporan Murid</span>
+                </h3>
+                <button onclick="closeProfileModal()" class="text-emerald-300 hover:text-white">
+                    <i class="fa-solid fa-xmark text-2xl"></i>
+                </button>
+            </div>
+
+            <div class="bg-emerald-950/80 p-4 rounded-2xl border border-emerald-600/80 text-center space-y-1">
+                <span class="text-[10px] uppercase text-emerald-400 font-bold tracking-wider">Nama Terdaftar</span>
+                <h4 id="profile-modal-name" class="font-display text-xl font-black text-brandYellow break-words"></h4>
+            </div>
+
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-3 gap-2 sm:gap-3 text-center font-display">
+                <div class="bg-black/40 p-3 rounded-2xl border border-emerald-700">
+                    <span class="text-[10px] uppercase text-emerald-400 block font-black">Markah Kuiz</span>
+                    <span id="profile-quiz-score" class="text-xl sm:text-2xl font-black text-brandYellow">0 / 10</span>
+                </div>
+                <div class="bg-black/40 p-3 rounded-2xl border border-emerald-700">
+                    <span class="text-[10px] uppercase text-emerald-400 block font-black">Bintang Kuiz</span>
+                    <span id="profile-quiz-stars" class="text-base sm:text-lg font-black text-amber-300">-</span>
+                </div>
+                <div class="bg-black/40 p-3 rounded-2xl border border-emerald-700">
+                    <span class="text-[10px] uppercase text-emerald-400 block font-black">Gol Penalti</span>
+                    <span id="profile-game-goals" class="text-xl sm:text-2xl font-black text-emerald-300">0</span>
+                </div>
+            </div>
+
+            <div class="pt-2 flex flex-col sm:flex-row justify-between gap-3">
+                <button onclick="handleLogout()" class="w-full btn-kid btn-red font-display font-bold py-3 rounded-xl text-xs flex items-center justify-center space-x-2">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    <span>Log Keluar</span>
+                </button>
+                <button onclick="closeProfileModal()" class="w-full btn-kid btn-green font-display font-bold py-3 rounded-xl text-xs flex items-center justify-center space-x-2">
+                    <span>Tutup</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <main class="flex-grow max-w-7xl 2xl:max-w-[96rem] w-full mx-auto p-3 sm:p-6 lg:p-8">
+
+        <!-- SECTION 1: NOTA MAT BOS -->
+        <section id="section-nota" class="space-y-8 transition-opacity duration-300">
+            <div class="glass-card rounded-3xl p-6 sm:p-10 border-2 border-brandYellow/50 text-center relative overflow-hidden bg-gradient-to-b from-emerald-900/80 to-emerald-950/90">
+                <div class="absolute -right-6 -bottom-6 opacity-15 text-brandYellow pointer-events-none text-9xl">
+                    <i class="fa-solid fa-lightbulb"></i>
+                </div>
+
+                <div class="inline-flex items-center space-x-2 px-4 py-1.5 bg-brandYellow text-emerald-950 font-display font-black rounded-full text-xs sm:text-sm uppercase tracking-wider mb-4 shadow-md">
+                    <i class="fa-solid fa-star text-amber-600"></i>
+                    <span>Formula Mudah Bahasa Melayu Tahun 3</span>
+                </div>
+
+                <h2 class="font-display text-3xl sm:text-6xl font-black text-white mb-4 drop-shadow-md">
+                    Kuasai Formula <span class="text-brandYellow underline decoration-wavy decoration-pink-500">MAT BOS</span>!
+                </h2>
+
+                <p class="text-emerald-100 max-w-3xl mx-auto text-base sm:text-lg leading-relaxed font-medium">
+                    Jom belajar bila masa mahu guna <strong class="text-brandYellow font-extrabold underline">DARI</strong> dan bila masa mahu guna <strong class="text-brandBlue font-extrabold underline">DARIPADA</strong>. Tekan butang audio <i class="fa-solid fa-volume-high text-brandYellow"></i> di bawah untuk mendengar sebutan!
+                </p>
+
+                <div class="mt-6">
+                    <button onclick="speakText('Selamat datang! Mari kita pelajari formula Kata Sendi Nama DARI dan DARIPADA menggunakan akronim MAT dan BOS!')" class="btn-kid btn-purple font-display font-extrabold px-6 py-3 rounded-2xl text-sm sm:text-base inline-flex items-center space-x-3">
+                        <i class="fa-solid fa-circle-play text-xl"></i>
+                        <span>Dengar Pengenalan Nota</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+                <!-- CARD 1: MAT (DARI) -->
+                <div class="glass-card rounded-3xl p-6 sm:p-8 border-t-8 border-t-emerald-400 hover:border-emerald-300 transition shadow-2xl relative bg-gradient-to-b from-emerald-900/60 to-emerald-950/80">
+                    <div class="flex items-center justify-between mb-6">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-14 h-14 rounded-2xl bg-emerald-400/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-300 font-display font-black text-3xl shadow-inner">
+                                MAT
+                            </div>
+                            <div>
+                                <h3 class="font-display text-2xl sm:text-3xl font-extrabold text-white">
+                                    Kata Sendi: <span class="text-brandYellow">DARI</span>
+                                </h3>
+                                <p class="text-xs text-emerald-300 font-bold">Guna untuk M - A - T sahaja!</p>
+                            </div>
+                        </div>
+
+                        <button onclick="speakText('Kata sendi nama DARI digunakan untuk Masa, Arah, dan Tempat. Formula cepat M, A, T!')" class="w-11 h-11 rounded-2xl bg-emerald-700 border-2 border-emerald-400 text-brandYellow flex items-center justify-center text-lg shadow-lg hover:scale-110 transition">
+                            <i class="fa-solid fa-volume-high"></i>
+                        </button>
+                    </div>
+
+                    <div class="bg-emerald-950/80 p-4 rounded-2xl border border-emerald-700/60 mb-6 flex items-center space-x-3">
+                        <span class="text-3xl">💡</span>
+                        <p class="text-xs sm:text-sm text-emerald-100 font-semibold">
+                            Ingat perkataan <strong class="text-brandYellow font-extrabold">MAT</strong>! <br>
+                            <span class="text-emerald-300">M</span> = Masa | <span class="text-emerald-300">A</span> = Arah | <span class="text-emerald-300">T</span> = Tempat
+                        </p>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="bg-emerald-900/50 p-4 rounded-2xl border border-emerald-600/50 hover:bg-emerald-800/50 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <div class="flex items-center space-x-3">
+                                    <span class="w-9 h-9 rounded-xl bg-brandYellow text-emerald-950 font-display font-black flex items-center justify-center text-xl shadow">M</span>
+                                    <h4 class="font-display text-lg font-bold text-white">Masa</h4>
+                                </div>
+                                <button onclick="speakText('M untuk Masa. Contohnya: Sesi persekolahan bermula dari jam 7.00 pagi.')" class="text-xs text-brandYellow bg-emerald-950 px-2.5 py-1 rounded-lg border border-emerald-700 hover:bg-emerald-800">
+                                    <i class="fa-solid fa-volume-high mr-1"></i> Sebut
+                                </button>
+                            </div>
+                            <p class="text-xs text-emerald-200 ml-12">Jam, tarikh, hari, waktu atau tempoh masa.</p>
+                            <div class="mt-2 ml-12 bg-emerald-950/90 px-3 py-2 rounded-xl text-xs text-yellow-300 font-bold border border-emerald-800">
+                                📌 Contoh: "Sesi persekolahan bermula <span class="text-emerald-400 underline font-black">dari</span> jam 7.00 pagi."
+                            </div>
+                        </div>
+
+                        <div class="bg-emerald-900/50 p-4 rounded-2xl border border-emerald-600/50 hover:bg-emerald-800/50 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <div class="flex items-center space-x-3">
+                                    <span class="w-9 h-9 rounded-xl bg-brandYellow text-emerald-950 font-display font-black flex items-center justify-center text-xl shadow">A</span>
+                                    <h4 class="font-display text-lg font-bold text-white">Arah</h4>
+                                </div>
+                                <button onclick="speakText('A untuk Arah. Contohnya: Kucing itu melompat dari atas pokok.')" class="text-xs text-brandYellow bg-emerald-950 px-2.5 py-1 rounded-lg border border-emerald-700 hover:bg-emerald-800">
+                                    <i class="fa-solid fa-volume-high mr-1"></i> Sebut
+                                </button>
+                            </div>
+                            <p class="text-xs text-emerald-200 ml-12">Haluan, posisi (atas, bawah, utara, selatan, sudut).</p>
+                            <div class="mt-2 ml-12 bg-emerald-950/90 px-3 py-2 rounded-xl text-xs text-yellow-300 font-bold border border-emerald-800">
+                                📌 Contoh: "Kucing itu melompat <span class="text-emerald-400 underline font-black">dari</span> atas pokok."
+                            </div>
+                        </div>
+
+                        <div class="bg-emerald-900/50 p-4 rounded-2xl border border-emerald-600/50 hover:bg-emerald-800/50 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <div class="flex items-center space-x-3">
+                                    <span class="w-9 h-9 rounded-xl bg-brandYellow text-emerald-950 font-display font-black flex items-center justify-center text-xl shadow">T</span>
+                                    <h4 class="font-display text-lg font-bold text-white">Tempat</h4>
+                                </div>
+                                <button onclick="speakText('T untuk Tempat. Contohnya: Danial berasal dari Sandakan.')" class="text-xs text-brandYellow bg-emerald-950 px-2.5 py-1 rounded-lg border border-emerald-700 hover:bg-emerald-800">
+                                    <i class="fa-solid fa-volume-high mr-1"></i> Sebut
+                                </button>
+                            </div>
+                            <p class="text-xs text-emerald-200 ml-12">Tempat asal, nama kawasan, kedai, sekolah atau bandar.</p>
+                            <div class="mt-2 ml-12 bg-emerald-950/90 px-3 py-2 rounded-xl text-xs text-yellow-300 font-bold border border-emerald-800">
+                                📌 Contoh: "Danial berasal <span class="text-emerald-400 underline font-black">dari</span> Sandakan."
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CARD 2: BOS (DARIPADA) -->
+                <div class="glass-card rounded-3xl p-6 sm:p-8 border-t-8 border-t-brandBlue hover:border-sky-300 transition shadow-2xl relative bg-gradient-to-b from-sky-950/70 to-emerald-950/80">
+                    <div class="flex items-center justify-between mb-6">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-14 h-14 rounded-2xl bg-sky-400/20 border-2 border-sky-400 flex items-center justify-center text-sky-300 font-display font-black text-3xl shadow-inner">
+                                BOS
+                            </div>
+                            <div>
+                                <h3 class="font-display text-2xl sm:text-3xl font-extrabold text-white">
+                                    Kata Sendi: <span class="text-brandBlue">DARIPADA</span>
+                                </h3>
+                                <p class="text-xs text-sky-300 font-bold">Guna untuk B - O - S sahaja!</p>
+                            </div>
+                        </div>
+
+                        <button onclick="speakText('Kata sendi nama DARIPADA digunakan untuk Banding, Orang, dan Sumber atau Bahan. Formula cepat B, O, S!')" class="w-11 h-11 rounded-2xl bg-sky-800 border-2 border-sky-400 text-brandYellow flex items-center justify-center text-lg shadow-lg hover:scale-110 transition">
+                            <i class="fa-solid fa-volume-high"></i>
+                        </button>
+                    </div>
+
+                    <div class="bg-emerald-950/80 p-4 rounded-2xl border border-sky-700/60 mb-6 flex items-center space-x-3">
+                        <span class="text-3xl">🌟</span>
+                        <p class="text-xs sm:text-sm text-sky-100 font-semibold">
+                            Ingat perkataan <strong class="text-brandBlue font-extrabold">BOS</strong>! <br>
+                            <span class="text-sky-300">B</span> = Banding | <span class="text-sky-300">O</span> = Orang | <span class="text-sky-300">S</span> = Sumber / Bahan
+                        </p>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div class="bg-sky-950/50 p-4 rounded-2xl border border-sky-600/50 hover:bg-sky-900/50 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <div class="flex items-center space-x-3">
+                                    <span class="w-9 h-9 rounded-xl bg-brandBlue text-sky-950 font-display font-black flex items-center justify-center text-xl shadow">B</span>
+                                    <h4 class="font-display text-lg font-bold text-white">Banding</h4>
+                                </div>
+                                <button onclick="speakText('B untuk Banding. Contohnya: Raykal lebih tinggi daripada Melvison.')" class="text-xs text-brandYellow bg-emerald-950 px-2.5 py-1 rounded-lg border border-sky-700 hover:bg-emerald-800">
+                                    <i class="fa-solid fa-volume-high mr-1"></i> Sebut
+                                </button>
+                            </div>
+                            <p class="text-xs text-sky-200 ml-12">Membandingkan perbezaan antara dua benda/orang.</p>
+                            <div class="mt-2 ml-12 bg-emerald-950/90 px-3 py-2 rounded-xl text-xs text-yellow-300 font-bold border border-emerald-800">
+                                📌 Contoh: "Raykal lebih tinggi <span class="text-brandBlue underline font-black">daripada</span> Melvison."
+                            </div>
+                        </div>
+
+                        <div class="bg-sky-950/50 p-4 rounded-2xl border border-sky-600/50 hover:bg-sky-900/50 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <div class="flex items-center space-x-3">
+                                    <span class="w-9 h-9 rounded-xl bg-brandBlue text-sky-950 font-display font-black flex items-center justify-center text-xl shadow">O</span>
+                                    <h4 class="font-display text-lg font-bold text-white">Orang</h4>
+                                </div>
+                                <button onclick="speakText('O untuk Orang. Contohnya: Hadiah itu saya terima daripada Farah.')" class="text-xs text-brandYellow bg-emerald-950 px-2.5 py-1 rounded-lg border border-sky-700 hover:bg-emerald-800">
+                                    <i class="fa-solid fa-volume-high mr-1"></i> Sebut
+                                </button>
+                            </div>
+                            <p class="text-xs text-sky-200 ml-12">Menerima sesuatu daripada manusia, rakan, atau guru.</p>
+                            <div class="mt-2 ml-12 bg-emerald-950/90 px-3 py-2 rounded-xl text-xs text-yellow-300 font-bold border border-emerald-800">
+                                📌 Contoh: "Hadiah itu saya terima <span class="text-brandBlue underline font-black">daripada</span> Farah."
+                            </div>
+                        </div>
+
+                        <div class="bg-sky-950/50 p-4 rounded-2xl border border-sky-600/50 hover:bg-sky-900/50 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <div class="flex items-center space-x-3">
+                                    <span class="w-9 h-9 rounded-xl bg-brandBlue text-sky-950 font-display font-black flex items-center justify-center text-xl shadow">S</span>
+                                    <h4 class="font-display text-lg font-bold text-white">Sumber</h4>
+                                </div>
+                                <button onclick="speakText('S untuk Sumber atau Bahan. Contohnya: Kompang itu dibuat daripada kulit lembu.')" class="text-xs text-brandYellow bg-emerald-950 px-2.5 py-1 rounded-lg border border-sky-700 hover:bg-emerald-800">
+                                    <i class="fa-solid fa-volume-high mr-1"></i> Sebut
+                                </button>
+                            </div>
+                            <p class="text-xs text-sky-200 ml-12">Bahan pembuatan (kayu, kulit, plastik, simen).</p>
+                            <div class="mt-2 ml-12 bg-emerald-950/90 px-3 py-2 rounded-xl text-xs text-yellow-300 font-bold border border-emerald-800">
+                                📌 Contoh: "Kompang itu dibuat <span class="text-brandBlue underline font-black">daripada</span> kulit lembu."
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Summary Table -->
+            <div class="glass-card rounded-3xl p-6 sm:p-8 border-2 border-emerald-500/40">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="font-display text-2xl font-bold text-brandYellow flex items-center space-x-2">
+                        <span>📊 Jadual Ringkasan Cepat Tahun 3</span>
+                    </h3>
+                    <button onclick="speakText('Jadual Ringkasan Cepat. Dari digunakan untuk MAT iaitu Masa, Arah, Tempat. Daripada digunakan untuk BOS iaitu Banding, Orang, Sumber.')" class="btn-kid btn-blue text-xs font-bold px-4 py-2 rounded-xl flex items-center space-x-2">
+                        <i class="fa-solid fa-volume-high"></i>
+                        <span>Dengar Ringkasan</span>
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b-2 border-emerald-700 text-brandYellow font-display text-base">
+                                <th class="p-3">Kata Sendi</th>
+                                <th class="p-3">Akronim</th>
+                                <th class="p-3">Maksud</th>
+                                <th class="p-3">Kata Kunci Utama</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-emerald-800/50 text-sm font-semibold">
+                            <tr class="hover:bg-emerald-900/40">
+                                <td class="p-3 font-display text-2xl font-black text-emerald-400">DARI</td>
+                                <td class="p-3 font-display text-2xl font-black text-brandYellow">M A T</td>
+                                <td class="p-3 text-emerald-100">Masa, Arah, Tempat</td>
+                                <td class="p-3 text-emerald-300">Jam 7.00, Atas Pokok, Sandakan, Sekolah</td>
+                            </tr>
+                            <tr class="hover:bg-emerald-900/40">
+                                <td class="p-3 font-display text-2xl font-black text-brandBlue">DARIPADA</td>
+                                <td class="p-3 font-display text-2xl font-black text-brandYellow">B O S</td>
+                                <td class="p-3 text-sky-100">Banding, Orang, Sumber</td>
+                                <td class="p-3 text-sky-300">Tinggi daripada..., Terima daripada Farah, Kulit lembu</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-8 flex justify-center">
+                    <button onclick="switchTab('kuiz')" class="btn-kid btn-yellow font-display font-extrabold px-8 py-4 rounded-2xl text-lg flex items-center space-x-3">
+                        <span>Uji Kefahaman Dalam Kuiz</span>
+                        <i class="fa-solid fa-circle-arrow-right text-xl"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 2: KUIZ -->
+        <section id="section-kuiz" class="hidden space-y-6 transition-opacity duration-300">
+            <div class="glass-card rounded-3xl p-6 sm:p-8 border-2 border-brandYellow/40 flex flex-col md:flex-row items-center justify-between gap-4">
+                <div>
+                    <div class="inline-flex items-center space-x-2 px-3 py-1 bg-brandPurple text-white rounded-full text-xs font-bold uppercase tracking-wider mb-2">
+                        <i class="fa-solid fa-pencil"></i>
+                        <span>Latihan Kendiri Tahun 3</span>
+                    </div>
+                    <h2 class="font-display text-2xl sm:text-4xl font-extrabold text-white">
+                        Kuiz Kata Sendi Nama: <span class="text-brandYellow">Dari</span> &amp; <span class="text-brandBlue">Daripada</span>
+                    </h2>
+                    <p class="text-xs sm:text-sm text-emerald-200 mt-1">Jawab 10 soalan berpandukan formula MAT BOS.</p>
+                </div>
+
+                <div class="flex flex-wrap gap-3">
+                    <button onclick="openAdminAuthModal()" class="btn-kid btn-green text-xs font-bold px-4 py-3 rounded-2xl flex items-center space-x-2">
+                        <i class="fa-solid fa-lock text-base"></i>
+                        <span>Pentadbir: Rekod Kuiz</span>
+                    </button>
+                    <button onclick="restartQuiz()" class="btn-kid btn-purple text-xs font-bold px-4 py-3 rounded-2xl flex items-center space-x-2">
+                        <i class="fa-solid fa-rotate-right text-base"></i>
+                        <span>Mula Semula</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-4 flex items-center justify-between text-sm sm:text-base font-bold">
+                <span class="text-emerald-200">Progress: <span id="quiz-progress-text" class="text-brandYellow font-display text-lg">Soalan 1 / 10</span></span>
+                <span class="text-emerald-200">Markah: <span id="quiz-score-text" class="text-emerald-400 font-display text-2xl">0</span> / 10 ⭐</span>
+            </div>
+
+            <div id="quiz-card-container" class="glass-card rounded-3xl p-6 sm:p-10 border-2 border-white/20 relative"></div>
+
+            <div id="quiz-summary-modal" class="hidden glass-card rounded-3xl p-8 sm:p-12 border-4 border-brandYellow text-center space-y-6">
+                <div class="w-24 h-24 bg-brandYellow/20 border-4 border-brandYellow rounded-full flex items-center justify-center text-brandYellow text-5xl mx-auto animate-bounce">
+                    🏆
+                </div>
+                <h3 class="font-display text-3xl sm:text-5xl font-black text-white">Tahniah! Kuiz Selesai</h3>
+                <p class="text-emerald-200 text-base">Keputusan anda telah direkodkan. Tekan butang di bawah untuk menjana sijil pencapaian anda!</p>
+
+                <div class="bg-emerald-950/90 p-6 rounded-3xl max-w-md mx-auto border-2 border-emerald-600 shadow-inner space-y-3">
+                    <p class="text-xs uppercase text-emerald-400 font-bold">Markah &amp; Ganjaran Bintang</p>
+                    <div id="quiz-final-score" class="font-display text-5xl sm:text-6xl font-black text-brandYellow">0 / 10</div>
+                    <div id="quiz-stars-display" class="text-3xl sm:text-4xl tracking-widest py-1">☆☆☆☆☆</div>
+                    <div id="quiz-stars-label" class="inline-block px-4 py-1 rounded-full bg-amber-500/20 border border-amber-400 text-brandYellow font-display font-bold text-sm">0 Bintang</div>
+                    <p id="quiz-feedback-msg" class="text-sm text-emerald-200 pt-1 font-bold"></p>
+                </div>
+
+                <div class="flex flex-wrap justify-center gap-3 pt-4">
+                    <button onclick="openCertificateModal()" class="btn-kid btn-yellow font-display font-extrabold px-6 py-3.5 rounded-2xl text-sm sm:text-base flex items-center space-x-2 shadow-xl">
+                        <i class="fa-solid fa-award text-lg"></i>
+                        <span>Jana Sijil</span>
+                    </button>
+                    <button onclick="restartQuiz()" class="btn-kid btn-purple font-display font-bold px-6 py-3.5 rounded-2xl text-sm flex items-center space-x-2">
+                        <i class="fa-solid fa-rotate-right"></i>
+                        <span>Cuba Lagi</span>
+                    </button>
+                    <button onclick="switchTab('game')" class="btn-kid btn-green font-display font-bold px-6 py-3.5 rounded-2xl text-sm flex items-center space-x-2">
+                        <i class="fa-solid fa-gamepad"></i>
+                        <span>Main Permainan Penalti</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 3: PERMAINAN -->
+        <section id="section-game" class="hidden space-y-3 sm:space-y-6 transition-opacity duration-300">
+            <div class="glass-card rounded-3xl p-3 sm:p-6 border-2 border-brandYellow/40 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+                <div class="flex items-center space-x-3">
+                    <div class="hidden sm:flex w-14 h-14 rounded-2xl bg-brandYellow/20 border-2 border-brandYellow items-center justify-center text-brandYellow text-3xl">
+                        ⚽
+                    </div>
+                    <div>
+                        <h2 class="font-display text-xl sm:text-3xl font-extrabold text-white">Stadium Penalti <span class="text-brandYellow">MAT BOS</span></h2>
+                        <p class="hidden sm:block text-xs text-emerald-200 font-semibold">Tembak sasaran gawang gol &amp; jawab soalan MAT BOS!</p>
+                    </div>
+                </div>
+
+                <!-- Butang Kawalan Permainan & Tetapan Pemain -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <button id="btn-start-game" onclick="startGameButtonClick()" class="btn-kid btn-yellow font-display font-extrabold px-4 sm:px-5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center space-x-2 shadow-lg">
+                        <i class="fa-solid fa-play text-base"></i>
+                        <span>Mula Permainan</span>
+                    </button>
+                    <button onclick="openPlayerSettingsModal()" class="btn-kid btn-purple font-display font-extrabold px-4 sm:px-5 py-2.5 rounded-2xl text-xs sm:text-sm flex items-center space-x-2 shadow-lg">
+                        <i class="fa-solid fa-shirt text-base"></i>
+                        <span>Tetapan Pemain</span>
+                    </button>
+                </div>
+
+                <div id="game-stats" class="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-4 w-full sm:w-auto">
+                    <div class="text-center bg-black/60 px-4 py-2 rounded-2xl border-2 border-amber-400 shadow-inner">
+                        <span class="block text-[10px] uppercase font-black text-amber-400">Masa (60s)</span>
+                        <span id="game-timer" class="font-display text-2xl sm:text-3xl font-black text-brandYellow">60s</span>
+                    </div>
+                    <div class="text-center bg-black/60 px-4 py-2 rounded-2xl border-2 border-emerald-500">
+                        <span class="block text-[10px] uppercase font-black text-emerald-400">Jaringan Gol</span>
+                        <span id="game-score" class="font-display text-2xl sm:text-3xl font-black text-emerald-300">0</span>
+                    </div>
+                    <div class="text-center bg-black/60 px-4 py-2 rounded-2xl border-2 border-sky-500">
+                        <span class="block text-[10px] uppercase font-black text-sky-400">Percubaan</span>
+                        <span id="game-shots" class="font-display text-2xl sm:text-3xl font-black text-sky-200">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="relative w-full rounded-3xl overflow-hidden border-4 border-emerald-400/80 shadow-2xl pitch-bg flex flex-col items-center justify-center p-1.5 sm:p-4">
+                <canvas id="penaltyCanvas" class="w-full max-w-6xl rounded-2xl cursor-pointer block touch-none"></canvas>
+
+                <div id="game-status-overlay" class="absolute top-2 sm:top-6 mx-2 max-w-[94%] text-center px-3 sm:px-6 py-1.5 sm:py-3 rounded-full bg-emerald-950/90 border-2 border-brandYellow text-brandYellow font-display text-xs sm:text-lg lg:text-xl font-extrabold shadow-2xl pointer-events-none transform transition-all">
+                    ⚽ Klik sasaran gawang gol untuk mula cabaran 60 saat!
+                </div>
+
+                <div class="absolute bottom-3 right-3 sm:bottom-5 sm:right-5 hidden sm:flex items-center space-x-2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20 text-[11px] text-brandYellow font-bold pointer-events-none">
+                    <i class="fa-solid fa-hand-pointer text-brandYellow animate-pulse"></i>
+                    <span>Tekan sebarang kawasan gawang gol untuk menendang bola!</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL LOG MASUK ADMIN (KAWALAN AKSES DATABASE & CSV) -->
+    <div id="admin-auth-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-card max-w-md w-full rounded-3xl p-6 sm:p-8 border-4 border-brandYellow shadow-2xl text-center space-y-5">
+            <div class="flex items-center justify-between border-b border-emerald-700 pb-3">
+                <h3 class="font-display text-xl font-bold text-brandYellow flex items-center space-x-2">
+                    <i class="fa-solid fa-shield-halved text-brandYellow"></i>
+                    <span>Akses Pentadbir Sahaja</span>
+                </h3>
+                <button onclick="closeAdminAuthModal()" class="text-emerald-300 hover:text-white">
+                    <i class="fa-solid fa-xmark text-2xl"></i>
+                </button>
+            </div>
+
+            <div class="w-16 h-16 bg-brandYellow/20 border-2 border-brandYellow rounded-2xl flex items-center justify-center text-brandYellow text-3xl mx-auto">
+                <i class="fa-solid fa-lock"></i>
+            </div>
+
+            <p class="text-xs sm:text-sm text-emerald-200 font-semibold leading-relaxed">
+                Hanya <strong class="text-brandYellow">Pentadbir / Guru</strong> dibenarkan membuka pangkalan data dan memuat turun fail <code class="bg-black/50 px-1.5 py-0.5 rounded text-brandYellow">.csv</code>.
+            </p>
+
+            <form onsubmit="verifyAdminPassword(event); return false;" class="space-y-4 text-left">
+                <div>
+                    <label for="admin-password-input" class="text-xs font-bold text-brandYellow uppercase tracking-wider block ml-1 mb-1">Kata Laluan Pentadbir:</label>
+                    <input type="password" id="admin-password-input" autocomplete="off" placeholder="Masukkan kata laluan pentadbir..."
+                        class="w-full px-4 py-3 bg-emerald-950/90 border-2 border-emerald-500 rounded-2xl text-white font-bold text-sm focus:outline-none focus:border-brandYellow transition">
+                    <p id="admin-auth-error" class="hidden text-xs text-red-400 font-bold mt-1.5 ml-1">
+                        <i class="fa-solid fa-circle-exclamation mr-1"></i> Kata laluan salah! Sila cuba lagi.
+                    </p>
+                </div>
+
+                <div class="flex gap-2 pt-1">
+                    <button type="button" onclick="closeAdminAuthModal()" class="w-1/3 btn-kid btn-red font-display font-bold py-3 rounded-xl text-xs">
+                        Batal
+                    </button>
+                    <button type="submit" class="w-2/3 btn-kid btn-yellow font-display font-extrabold py-3 rounded-xl text-xs sm:text-sm flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-unlock-keyhole"></i>
+                        <span>Buka Pangkalan Data</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- DATABASE REKOD KUIZ & MUAT TURUN CSV MODAL (ADMIN SAHAJA) -->
+    <div id="database-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-card max-w-3xl w-full rounded-3xl p-6 sm:p-8 border-2 border-brandGreen shadow-2xl relative space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-emerald-700">
+                <h3 class="font-display text-xl sm:text-2xl font-bold text-white flex items-center space-x-2">
+                    <i class="fa-solid fa-database text-emerald-400"></i>
+                    <span>Pangkalan Data Keputusan Kuiz (Pentadbir)</span>
+                </h3>
+                <button onclick="closeDatabaseModal()" class="text-emerald-300 hover:text-white">
+                    <i class="fa-solid fa-xmark text-2xl"></i>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-emerald-950/80 p-3 rounded-2xl border border-emerald-700/70 text-xs">
+                <span class="text-emerald-200 font-semibold">
+                    Skala Bintang: <strong class="text-brandYellow">1–2</strong> (1⭐) • <strong class="text-brandYellow">3–4</strong> (2⭐) • <strong class="text-brandYellow">5–6</strong> (3⭐) • <strong class="text-brandYellow">7–8</strong> (4⭐) • <strong class="text-brandYellow">9–10</strong> (5⭐)
+                </span>
+                <span class="font-display font-bold text-brandYellow">Jumlah Peserta: <span id="db-total-records">0</span></span>
+            </div>
+            <div id="db-source-note" class="text-[11px] text-emerald-300 font-semibold -mt-2">
+                Memuatkan rekod...
+            </div>
+
+            <div class="max-h-72 overflow-y-auto overflow-x-auto rounded-2xl border border-emerald-700/80 bg-black/50">
+                <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                    <thead class="bg-emerald-950 text-brandYellow font-display sticky top-0">
+                        <tr>
+                            <th class="p-3">Bil</th>
+                            <th class="p-3">Nama Murid</th>
+                            <th class="p-3">Tarikh &amp; Masa</th>
+                            <th class="p-3 text-center">Markah</th>
+                            <th class="p-3 text-center">Bintang</th>
+                        </tr>
+                    </thead>
+                    <tbody id="database-table-body" class="divide-y divide-emerald-800/50 text-emerald-100 font-semibold">
+                        <tr>
+                            <td colspan="5" class="p-6 text-center text-emerald-300/80 italic">Belum ada rekod kuiz dijawab.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pt-2 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="clearQuizDatabase()" title="Padam salinan rekod di peranti ini sahaja. Rekod di Google Sheets tidak terjejas." class="btn-kid btn-red font-display font-bold px-4 py-2.5 rounded-xl text-xs flex items-center space-x-2">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>Padam Rekod Peranti Ini</span>
+                    </button>
+                    <button id="open-sheet-btn" onclick="openGoogleSheet()" class="hidden btn-kid btn-green font-display font-bold px-4 py-2.5 rounded-xl text-xs items-center space-x-2">
+                        <i class="fa-solid fa-table"></i>
+                        <span>Buka Google Sheets</span>
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="downloadQuizCSV()" class="btn-kid btn-yellow font-display font-extrabold px-5 py-2.5 rounded-xl text-xs sm:text-sm flex items-center space-x-2 shadow-lg">
+                        <i class="fa-solid fa-file-csv text-base"></i>
+                        <span>Muat Turun (.CSV)</span>
+                    </button>
+                    <button onclick="closeDatabaseModal()" class="btn-kid btn-green font-display font-bold px-4 py-2.5 rounded-xl text-xs">
+                        Tutup
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL JANA SIJIL MURID (BOLEH EDIT NAMA SEBELUM DOWNLOAD) -->
+    <div id="certificate-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-card max-w-3xl w-full rounded-3xl p-5 sm:p-8 border-4 border-brandYellow shadow-2xl space-y-5">
+            <div class="flex items-center justify-between border-b border-emerald-700 pb-3">
+                <h3 class="font-display text-xl sm:text-2xl font-black text-brandYellow flex items-center space-x-2">
+                    <i class="fa-solid fa-award text-brandYellow text-2xl"></i>
+                    <span>Sijil Pencapaian Penalti MAT BOS</span>
+                </h3>
+                <button onclick="closeCertificateModal()" class="text-emerald-300 hover:text-white">
+                    <i class="fa-solid fa-xmark text-2xl"></i>
+                </button>
+            </div>
+
+            <!-- Ruangan Edit Nama Sebelum Muat Turun -->
+            <div class="bg-emerald-950/90 p-4 rounded-2xl border-2 border-emerald-600/80 space-y-2">
+                <label for="cert-name-input" class="text-xs font-bold text-brandYellow uppercase tracking-wider flex items-center space-x-1.5">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                    <span>Semak / Sunting Nama pada Sijil Sebelum Muat Turun:</span>
+                </label>
+                <input type="text" id="cert-name-input" oninput="renderCertificatePreview()" placeholder="Taip nama penuh murid di sini..."
+                    class="w-full px-4 py-3 bg-black/50 border-2 border-brandYellow/70 rounded-xl text-white font-display font-bold text-base sm:text-lg focus:outline-none focus:border-brandYellow transition">
+            </div>
+
+            <!-- Pratonton Sijil (Canvas) -->
+            <div class="rounded-2xl overflow-hidden border-4 border-amber-300/80 shadow-2xl bg-white">
+                <canvas id="certificateCanvas" width="1200" height="850" class="w-full h-auto block"></canvas>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button onclick="closeCertificateModal()" class="btn-kid btn-red font-display font-bold px-5 py-3 rounded-xl text-xs sm:text-sm">
+                    Tutup
+                </button>
+                <button onclick="downloadCertificatePNG()" class="btn-kid btn-yellow font-display font-extrabold px-6 py-3.5 rounded-2xl text-sm sm:text-base flex items-center space-x-2 shadow-xl">
+                    <i class="fa-solid fa-download text-lg"></i>
+                    <span>Muat Turun Sijil (.PNG)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME QUIZ MODAL -->
+    <div id="game-quiz-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-card max-w-lg w-full rounded-3xl p-6 sm:p-8 border-4 border-brandYellow shadow-2xl text-center space-y-5 animate-float">
+            <div class="flex items-center justify-between border-b border-emerald-700 pb-3">
+                <span id="game-quiz-zone-tag" class="px-3 py-1 bg-brandYellow text-emerald-950 font-display font-black rounded-full text-xs uppercase tracking-wider">
+                    CABARAN PENALTI
+                </span>
+                <button onclick="speakCurrentGameQuestion()" class="btn-kid btn-purple px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1">
+                    <i class="fa-solid fa-volume-high"></i>
+                    <span>Baca Soalan</span>
+                </button>
+            </div>
+
+            <h3 id="game-quiz-q-text" class="text-lg sm:text-2xl font-bold text-white bg-emerald-950/90 p-5 rounded-2xl border-2 border-emerald-600 leading-relaxed font-display"></h3>
+
+            <div class="grid grid-cols-2 gap-2 sm:gap-4 pt-1">
+                <button onclick="submitGameQuizAnswer('DARI')" class="btn-kid btn-green p-3 sm:p-4 rounded-2xl flex flex-col items-center justify-center">
+                    <span class="font-display text-2xl sm:text-3xl font-black text-brandYellow">DARI</span>
+                    <span class="text-[11px] text-emerald-100 font-bold mt-1">MASA, ARAH, TEMPAT (MAT)</span>
+                </button>
+                <button onclick="submitGameQuizAnswer('DARIPADA')" class="btn-kid btn-blue p-3 sm:p-4 rounded-2xl flex flex-col items-center justify-center">
+                    <span class="font-display text-2xl sm:text-3xl font-black text-brandYellow">DARIPADA</span>
+                    <span class="text-[11px] text-sky-900 font-bold mt-1">BANDING, ORANG, SUMBER (BOS)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME OVER MODAL -->
+    <div id="game-over-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-card max-w-md w-full rounded-3xl p-6 sm:p-8 border-4 border-brandYellow shadow-2xl text-center space-y-5">
+            <div class="w-20 h-20 bg-brandYellow/20 border-4 border-brandYellow rounded-full flex items-center justify-center text-brandYellow text-4xl mx-auto">
+                ⏱️
+            </div>
+            <div>
+                <h3 class="font-display text-3xl sm:text-4xl font-black text-white">Masa 60s Tamat!</h3>
+                <p class="text-emerald-200 text-xs sm:text-sm mt-1 font-semibold">Cabaran Penalti MAT BOS Selesai</p>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 sm:gap-3 bg-emerald-950/90 p-4 rounded-2xl border-2 border-emerald-700 text-center font-display">
+                <div class="p-2">
+                    <span class="text-[10px] uppercase font-black text-emerald-400 block">Jumlah Gol</span>
+                    <span id="final-game-goals" class="text-2xl sm:text-3xl font-black text-brandYellow">0</span>
+                </div>
+                <div class="p-2">
+                    <span class="text-[10px] uppercase font-black text-emerald-400 block">Percubaan</span>
+                    <span id="final-game-shots" class="text-2xl sm:text-3xl font-black text-white">0</span>
+                </div>
+                <div class="p-2">
+                    <span class="text-[10px] uppercase font-black text-emerald-400 block">Ketepatan</span>
+                    <span id="final-game-acc" class="text-xl sm:text-2xl font-bold text-emerald-300">0%</span>
+                </div>
+            </div>
+
+            <p id="game-over-feedback" class="text-sm text-brandYellow font-bold italic"></p>
+
+            <div class="pt-2 flex justify-center space-x-3">
+                <button onclick="restartGameChallenge()" class="btn-kid btn-yellow font-display font-extrabold px-6 py-3.5 rounded-2xl text-sm sm:text-base flex items-center space-x-2">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>Main Semula (60s)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL TETAPAN PEMAIN -->
+    <div id="player-settings-modal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+        <div class="glass-card max-w-md w-full rounded-3xl p-6 sm:p-8 border-4 border-brandYellow shadow-2xl space-y-6">
+            <div class="flex items-center justify-between border-b border-emerald-700 pb-3">
+                <h3 class="font-display text-xl sm:text-2xl font-black text-brandYellow flex items-center space-x-2">
+                    <i class="fa-solid fa-user-gear text-brandYellow"></i>
+                    <span>Tetapan Pemain</span>
+                </h3>
+                <button onclick="closePlayerSettingsModal()" class="text-emerald-300 hover:text-white">
+                    <i class="fa-solid fa-xmark text-2xl"></i>
+                </button>
+            </div>
+
+            <!-- Tetapan 1: Pilihan Pemain Lelaki atau Perempuan -->
+            <div class="space-y-2.5">
+                <label class="text-xs sm:text-sm font-display font-bold text-emerald-200 uppercase tracking-wider block">
+                    1. Pilih Pemain (Lelaki / Perempuan)
+                </label>
+                <div class="grid grid-cols-2 gap-3">
+                    <button type="button" id="gender-btn-boy" onclick="selectPlayerGender('boy')"
+                        class="p-3.5 rounded-2xl border-2 border-brandYellow bg-emerald-800/90 text-white font-display font-bold flex flex-col items-center justify-center space-y-1 transition hover:scale-105 shadow-lg">
+                        <span class="text-3xl">👦</span>
+                        <span class="text-sm sm:text-base">Pemain Lelaki</span>
+                    </button>
+                    <button type="button" id="gender-btn-girl" onclick="selectPlayerGender('girl')"
+                        class="p-3.5 rounded-2xl border-2 border-emerald-600/60 bg-emerald-950/70 text-emerald-200 font-display font-bold flex flex-col items-center justify-center space-y-1 transition hover:scale-105">
+                        <span class="text-3xl">👧</span>
+                        <span class="text-sm sm:text-base">Pemain Perempuan</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tetapan 2: Ubah Warna Jersi -->
+            <div class="space-y-2.5">
+                <label class="text-xs sm:text-sm font-display font-bold text-emerald-200 uppercase tracking-wider block">
+                    2. Ubah Warna Jersi
+                </label>
+                <div id="jersey-color-options" class="grid grid-cols-3 gap-2.5">
+                    <button type="button" data-color-id="biru" onclick="selectJerseyColor('biru')"
+                        class="jersey-swatch p-2.5 rounded-2xl border-2 border-brandYellow bg-emerald-900/80 flex items-center space-x-2 text-left transition hover:scale-105">
+                        <span class="w-7 h-7 rounded-full border-2 border-white shrink-0 shadow" style="background:#0ea5e9;"></span>
+                        <span class="font-display text-xs font-bold text-white">Biru</span>
+                    </button>
+                    <button type="button" data-color-id="merah" onclick="selectJerseyColor('merah')"
+                        class="jersey-swatch p-2.5 rounded-2xl border-2 border-emerald-700 bg-emerald-950/70 flex items-center space-x-2 text-left transition hover:scale-105">
+                        <span class="w-7 h-7 rounded-full border-2 border-white shrink-0 shadow" style="background:#ef4444;"></span>
+                        <span class="font-display text-xs font-bold text-white">Merah</span>
+                    </button>
+                    <button type="button" data-color-id="kuning" onclick="selectJerseyColor('kuning')"
+                        class="jersey-swatch p-2.5 rounded-2xl border-2 border-emerald-700 bg-emerald-950/70 flex items-center space-x-2 text-left transition hover:scale-105">
+                        <span class="w-7 h-7 rounded-full border-2 border-slate-900 shrink-0 shadow" style="background:#facc15;"></span>
+                        <span class="font-display text-xs font-bold text-white">Kuning</span>
+                    </button>
+                    <button type="button" data-color-id="hijau" onclick="selectJerseyColor('hijau')"
+                        class="jersey-swatch p-2.5 rounded-2xl border-2 border-emerald-700 bg-emerald-950/70 flex items-center space-x-2 text-left transition hover:scale-105">
+                        <span class="w-7 h-7 rounded-full border-2 border-white shrink-0 shadow" style="background:#10b981;"></span>
+                        <span class="font-display text-xs font-bold text-white">Hijau</span>
+                    </button>
+                    <button type="button" data-color-id="ungu" onclick="selectJerseyColor('ungu')"
+                        class="jersey-swatch p-2.5 rounded-2xl border-2 border-emerald-700 bg-emerald-950/70 flex items-center space-x-2 text-left transition hover:scale-105">
+                        <span class="w-7 h-7 rounded-full border-2 border-white shrink-0 shadow" style="background:#8b5cf6;"></span>
+                        <span class="font-display text-xs font-bold text-white">Ungu</span>
+                    </button>
+                    <button type="button" data-color-id="merahJambu" onclick="selectJerseyColor('merahJambu')"
+                        class="jersey-swatch p-2.5 rounded-2xl border-2 border-emerald-700 bg-emerald-950/70 flex items-center space-x-2 text-left transition hover:scale-105">
+                        <span class="w-7 h-7 rounded-full border-2 border-white shrink-0 shadow" style="background:#ec4899;"></span>
+                        <span class="font-display text-xs font-bold text-white leading-tight">Merah Jambu</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="pt-2">
+                <button onclick="closePlayerSettingsModal()" class="w-full btn-kid btn-green font-display font-extrabold py-3.5 rounded-2xl text-sm sm:text-base flex items-center justify-center space-x-2 shadow-lg">
+                    <i class="fa-solid fa-circle-check text-lg"></i>
+                    <span>Simpan &amp; Tutup</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-auto py-6 border-t border-emerald-900/80 bg-emerald-950/90 text-center text-xs text-emerald-300 font-bold">
+        <p>© 2026 Aplikasi Penalti MAT BOS — Kata Sendi Nama <em>Dari</em> (MAT) &amp; <em>Daripada</em> (BOS) Tahun 3</p>
+    </footer>
+
+    <script>
+        /* ===================== APPLICATION LOGIC ===================== */
+        const QUIZ_QUESTIONS = [
+            { id: 1, question: "Danial berasal __________ Sandakan.", answer: "DARI", category: "MAT", rule: "Tempat (T)", explanation: "Sandakan ialah TEMPAT / LOKASI, jadi gunakan DARI (MAT)." },
+            { id: 2, question: "Raykal lebih tinggi __________ Melvison.", answer: "DARIPADA", category: "BOS", rule: "Banding (B)", explanation: "Menunjukkan PERBANDINGAN antara dua orang, jadi gunakan DARIPADA (BOS)." },
+            { id: 3, question: "Sesi persekolahan bermula ___________ jam 7.00 pagi.", answer: "DARI", category: "MAT", rule: "Masa (M)", explanation: "Jam 7.00 pagi merujuk MASA / WAKTU, jadi gunakan DARI (MAT)." },
+            { id: 4, question: "Hadiah itu saya terima __________ Farah.", answer: "DARIPADA", category: "BOS", rule: "Orang (O)", explanation: "Farah merujuk ORANG / INDIVIDU, jadi gunakan DARIPADA (BOS)." },
+            { id: 5, question: "Kucing itu melompat __________ atas pokok.", answer: "DARI", category: "MAT", rule: "Arah (A)", explanation: "Atas pokok merujuk ARAH / POSISI, jadi gunakan DARI (MAT)." },
+            { id: 6, question: "Kompang itu dibuat __________ kulit lembu.", answer: "DARIPADA", category: "BOS", rule: "Sumber / Bahan (S)", explanation: "Kulit lembu ialah SUMBER / BAHAN pembuatan, jadi gunakan DARIPADA (BOS)." },
+            { id: 7, question: "Pertandingan inovasi itu telah berlangsung __________ pagi tadi.", answer: "DARI", category: "MAT", rule: "Masa (M)", explanation: "Pagi tadi merujuk MASA / WAKTU bermula, jadi gunakan DARI (MAT)." },
+            { id: 8, question: "Wang itu diperoleh __________ ayahnya.", answer: "DARIPADA", category: "BOS", rule: "Orang (O)", explanation: "Ayahnya merujuk ORANG / INDIVIDU, jadi gunakan DARIPADA (BOS)." },
+            { id: 9, question: "Buku itu diambil ___________ perpustakaan.", answer: "DARI", category: "MAT", rule: "Tempat (T)", explanation: "Perpustakaan merujuk TEMPAT / LOKASI, jadi gunakan DARI (MAT)." },
+            { id: 10, question: "Rahmat lebih suka belajar sendiri __________ belajar secara berkumpulan.", answer: "DARIPADA", category: "BOS", rule: "Banding (B)", explanation: "Menunjukkan PERBANDINGAN antara dua kaedah belajar, jadi gunakan DARIPADA (BOS)." }
+        ];
+
+        let audioEnabled = true;
+        let activeTab = 'nota';
+        let currentStudentName = "";
+
+        function jerseyNameFrom(name) {
+            let n = String(name || '').replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim().toUpperCase();
+            if (!n) return 'MAT BOS';
+            const words = n.split(' ');
+            const prefix = /^(MUHAMMAD|MUHAMAD|MOHAMMAD|MOHAMAD|MOHAMMED|MOHD|MUHD|MD|NUR|NURUL|NOR|SITI|WAN|NIK|AWANG|DAYANG)$/;
+            while (words.length > 1 && prefix.test(words[0])) words.shift();
+            n = words.join(' ');
+            if (n.length > 10) n = words[0];
+            return n.slice(0, 14);
+        }
+
+        function handleStudentLogin(e) {
+            if (e) e.preventDefault();
+            const inputEl = document.getElementById('student-name-input');
+            const name = inputEl ? inputEl.value.trim() : "";
+
+            if (!name) {
+                if (inputEl) { inputEl.focus(); inputEl.classList.add('border-red-500'); inputEl.placeholder = 'Sila tulis nama anda dahulu'; }
+                return;
+            }
+            if (inputEl) inputEl.classList.remove('border-red-500');
+
+            currentStudentName = name;
+            document.getElementById('current-student-display').innerText = name;
+            if (window.Game3D) Game3D.setPlayerName(jerseyNameFrom(name));
+            document.getElementById('logout-header-btn').classList.remove('hidden');
+            document.getElementById('login-modal').classList.add('hidden');
+
+            SoundFX.playWhistle();
+            speakText(`Selamat datang! Anda telah berjaya log masuk. Mari belajar formula MAT BOS dan main permainan penalti!`);
+        }
+
+        function handleLogout() {
+            stopSpeaking();
+            SoundFX.playWhistle();
+            speakText("Anda telah log keluar. Sila log masuk semula untuk meneruskan.");
+
+            currentStudentName = "";
+            document.getElementById('student-name-input').value = "";
+            document.getElementById('current-student-display').innerText = "Log Masuk";
+            if (window.Game3D) Game3D.setPlayerName('MAT BOS');
+            document.getElementById('logout-header-btn').classList.add('hidden');
+
+            closeProfileModal();
+            restartQuiz();
+            restartGameChallenge();
+
+            document.getElementById('login-modal').classList.remove('hidden');
+        }
+
+        function openProfileModal() {
+            if (!currentStudentName) {
+                document.getElementById('login-modal').classList.remove('hidden');
+                return;
+            }
+            const stars = calculateQuizStars(quizScore);
+            document.getElementById('profile-modal-name').innerText = currentStudentName;
+            document.getElementById('profile-quiz-score').innerText = `${quizScore} / ${QUIZ_QUESTIONS.length}`;
+            document.getElementById('profile-quiz-stars').innerText = stars > 0 ? `${'⭐'.repeat(stars)} (${stars})` : '0 ⭐';
+            document.getElementById('profile-game-goals').innerText = `${gameGoals} ⚽`;
+            document.getElementById('profile-modal').classList.remove('hidden');
+        }
+
+        function closeProfileModal() {
+            document.getElementById('profile-modal').classList.add('hidden');
+        }
+
+        /* ===================== SUARA =====================
+           1. Rakaman MP3 suara natural ElevenLabs (folder audio/, nama fail = audioKey(ayat))
+           2. Jika ayat tiada rakaman / gagal dimainkan: suara Bahasa Melayu pelayar sebagai sandaran */
+        const speechSynth = window.speechSynthesis;
+        let selectedFemaleVoice = null;
+
+        function voiceLang(v) { return (v.lang || '').toLowerCase().replace('_', '-'); }
+        function isMalayVoice(v) { const l = voiceLang(v), n = (v.name || '').toLowerCase(); return l.startsWith('ms') || n.includes('malay') || n.includes('melayu'); }
+        function isIndonesianVoice(v) { const l = voiceLang(v), n = (v.name || '').toLowerCase(); return l.startsWith('id') || l.startsWith('in-') || n.includes('indonesia'); }
+        function isNaturalVoice(v) { const n = (v.name || '').toLowerCase(); return n.includes('natural') || n.includes('online') || n.includes('neural') || n.includes('premium') || n.includes('enhanced'); }
+
+        function scoreVoice(v) {
+            const n = (v.name || '').toLowerCase();
+            let s = 0;
+            if (isMalayVoice(v)) s += 100;
+            else if (isIndonesianVoice(v)) s += 50;
+            else return -1;
+            if (voiceLang(v) === 'ms-my') s += 10;
+            if (isNaturalVoice(v)) s += 40;
+            if (n.includes('google')) s += 15;
+            if (/yasmin|gadis|siti|amira|wanita|female|perempuan/.test(n)) s += 5;
+            if (!v.localService) s += 3;
+            return s;
+        }
+
+        function loadVoices() {
+            if (!speechSynth) return;
+            const list = speechSynth.getVoices().filter(v => scoreVoice(v) >= 0).sort((a, b) => scoreVoice(b) - scoreVoice(a));
+            selectedFemaleVoice = list[0] || null;
+        }
+        if (speechSynth) {
+            loadVoices();
+            if (speechSynth.onvoiceschanged !== undefined) speechSynth.onvoiceschanged = loadVoices;
+            setTimeout(loadVoices, 600);
+            setTimeout(loadVoices, 2000);
+        }
+
+        // Senarai rakaman yang ada (audio/manifest.json, dicache oleh service worker untuk luar talian)
+        let AUDIO_SET = new Set();
+        const audioReady = fetch('audio/manifest.json', { cache: 'no-cache' })
+            .then(r => r.ok ? r.json() : { kunci: [] })
+            .then(m => { AUDIO_SET = new Set(m.kunci || []); })
+            .catch(() => {});
+
+        let speakToken = 0;
+        let currentAudio = null;
+
+        // Web Audio dahulu (lancar di iPhone/iPad & Android), kemudian <audio>, akhir sekali suara pelayar
+        let voiceCtx = null;
+        function getVoiceCtx() {
+            if (!voiceCtx) { const C = window.AudioContext || window.webkitAudioContext; if (C) { try { voiceCtx = new C(); } catch (e) {} } }
+            if (voiceCtx && voiceCtx.state === 'suspended') voiceCtx.resume().catch(() => {});
+            return voiceCtx;
+        }
+        // Buka kunci audio pada sentuhan/klik pertama (dasar autoplay Safari/Chrome)
+        ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => {
+            getVoiceCtx();
+            try { if (window.Tone && Tone.context.state !== 'running') Tone.start(); } catch (e) {}
+        }, { capture: true, passive: true }));
+
+        function clipUrl(key) { return 'audio/' + key + '.mp3'; }
+        const clipBuffers = new Map();
+        function loadClip(key) {
+            if (!clipBuffers.has(key)) {
+                const ctx = getVoiceCtx();
+                const p = !ctx ? Promise.reject(new Error('tiada AudioContext')) :
+                    fetch(clipUrl(key)).then(r => { if (!r.ok) throw new Error('audio ' + r.status); return r.arrayBuffer(); })
+                        .then(ab => new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)));
+                p.catch(() => clipBuffers.delete(key));
+                clipBuffers.set(key, p);
+            }
+            return clipBuffers.get(key);
+        }
+        function playWithElement(key, done, fail) {
+            const a = new Audio(clipUrl(key));
+            currentAudio = a;
+            let settled = false;
+            const once = f => () => { if (settled) return; settled = true; f(); };
+            a.onended = once(done);
+            a.onerror = once(fail);
+            a.play().catch(once(fail));
+        }
+        function playClip(key, token, done, fail) {
+            loadClip(key).then(buf => {
+                if (token !== speakToken) return;
+                const ctx = getVoiceCtx();
+                const src = ctx.createBufferSource();
+                src.buffer = buf;
+                src.connect(ctx.destination);
+                src.onended = () => { if (currentAudio && currentAudio.src === src) currentAudio = null; done(); };
+                currentAudio = { src, pause() { src.onended = null; try { src.stop(); } catch (e) {} } };
+                src.start();
+            }).catch(() => { if (token === speakToken) playWithElement(key, done, fail); });
+        }
+
+        function stopSpeaking() {
+            speakToken++;
+            if (currentAudio) { try { currentAudio.pause(); } catch (e) {} currentAudio = null; }
+            if (speechSynth) speechSynth.cancel();
+        }
+
+        function speakWithBrowser(chunk, done) {
+            if (!speechSynth) return done();
+            const u = new SpeechSynthesisUtterance(chunk);
+            const natural = selectedFemaleVoice && isNaturalVoice(selectedFemaleVoice);
+            if (selectedFemaleVoice) { u.voice = selectedFemaleVoice; u.lang = selectedFemaleVoice.lang; }
+            else { u.lang = 'ms-MY'; }
+            u.rate = natural ? 0.95 : 0.9;
+            u.pitch = natural ? 1.0 : 1.1;
+            u.onend = done;
+            u.onerror = done;
+            speechSynth.speak(u);
+        }
+
+        function speakText(text) {
+            if (!audioEnabled) return;
+            stopSpeaking();
+            const token = speakToken;
+            const chunks = splitSentences(prepareMalayText(text));
+            let i = 0;
+            const next = () => {
+                if (token !== speakToken || i >= chunks.length) return;
+                const chunk = chunks[i++];
+                const key = audioKey(chunk);
+                if (AUDIO_SET.has(key)) {
+                    playClip(key, token, () => setTimeout(next, 120), () => speakWithBrowser(chunk, next));
+                } else {
+                    speakWithBrowser(chunk, next);
+                }
+            };
+            // tunggu senarai audio dimuatkan (sekali sahaja), kemudian jeda kecil selepas cancel()
+            audioReady.then(() => setTimeout(next, 60));
+        }
+
+        const SoundFX = {
+            init() {
+                try { this.synth = new Tone.Synth().toDestination(); } catch(e) {}
+            },
+            playWhistle() {
+                if (!audioEnabled) return;
+                try {
+                    Tone.start();
+                    const now = Tone.now();
+                    const osc = new Tone.Oscillator(2400, "sine").toDestination();
+                    osc.volume.value = -10;
+                    osc.start(now);
+                    osc.stop(now + 0.35);
+                } catch(e) {}
+            },
+            playKick() {
+                if (!audioEnabled) return;
+                try {
+                    Tone.start();
+                    const mem = new Tone.MembraneSynth().toDestination();
+                    mem.triggerAttackRelease("C1", "8n");
+                } catch(e) {}
+            },
+            playGoalCheer() {
+                if (!audioEnabled) return;
+                try {
+                    Tone.start();
+                    const now = Tone.now();
+                    const poly = new Tone.PolySynth().toDestination();
+                    poly.volume.value = -6;
+                    poly.triggerAttackRelease(["C4", "E4", "G4", "C5"], "4n", now);
+                    poly.triggerAttackRelease(["G4", "B4", "D5", "G5"], "2n", now + 0.25);
+                } catch(e) {}
+            },
+            playMiss() {
+                if (!audioEnabled) return;
+                try {
+                    Tone.start();
+                    const synth = new Tone.Synth().toDestination();
+                    synth.triggerAttackRelease("G2", "4n");
+                } catch(e) {}
+            },
+            playCorrect() {
+                if (!audioEnabled) return;
+                try {
+                    Tone.start();
+                    const poly = new Tone.PolySynth().toDestination();
+                    poly.triggerAttackRelease(["E5", "A5"], "8n");
+                } catch(e) {}
+            },
+            playTick() {
+                if (!audioEnabled) return;
+                try {
+                    Tone.start();
+                    const synth = new Tone.MembraneSynth().toDestination();
+                    synth.volume.value = -12;
+                    synth.triggerAttackRelease("C4", "32n");
+                } catch(e) {}
+            },
+            playTimeUp() {
+                if (!audioEnabled) return;
+                try {
+                    Tone.start();
+                    const poly = new Tone.PolySynth().toDestination();
+                    poly.triggerAttackRelease(["C3", "G2", "C2"], "2n");
+                } catch(e) {}
+            }
+        };
+
+        SoundFX.init();
+
+        function toggleAudio() {
+            audioEnabled = !audioEnabled;
+            const btnText = document.getElementById('audio-status-text');
+            const icon = document.getElementById('audio-icon');
+
+            if (!audioEnabled && speechSynth) {
+                stopSpeaking();
+            }
+
+            if (audioEnabled) {
+                icon.className = "fa-solid fa-volume-high text-brandYellow text-lg";
+                if (btnText) btnText.innerText = "Audio On";
+                speakText("Audio dihidupkan!");
+            } else {
+                icon.className = "fa-solid fa-volume-xmark text-red-400 text-lg";
+                if (btnText) btnText.innerText = "Audio Off";
+            }
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+
+            const tabs = ['nota', 'kuiz', 'game'];
+            tabs.forEach(t => {
+                const sec = document.getElementById(`section-${t}`);
+                const nav = document.getElementById(`nav-${t}`);
+
+                if (t === tab) {
+                    sec.classList.remove('hidden');
+                    nav.className = "flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold transition-all flex items-center space-x-2 btn-yellow";
+                } else {
+                    sec.classList.add('hidden');
+                    nav.className = "flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold text-emerald-200 hover:text-white transition-all flex items-center space-x-2";
+                }
+            });
+
+            if (tab === 'kuiz') {
+                renderQuizCard();
+                speakText("Bahagian Kuiz Kata Sendi Nama MAT BOS.");
+            } else if (tab === 'game') {
+                SoundFX.playWhistle();
+                speakText("Bahagian Permainan Penalti MAT BOS. Tekan gawang gol untuk menendang bola!");
+                initCanvasGame();
+                if (window.innerWidth < 1024 || window.innerHeight < 700) {
+                    setTimeout(() => { const c = document.getElementById('penaltyCanvas'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, 150);
+                }
+            } else {
+                stopGameTimer();
+            }
+        }
+
+        let currentQuizIndex = 0;
+        let quizScore = 0;
+        let quizAnswers = Array(QUIZ_QUESTIONS.length).fill(null);
+        let quizRecordSaved = false;
+        let lastQuizRecordId = null;
+        let isAdminAuthenticated = false;
+        const ADMIN_PASSWORD_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
+        const QUIZ_DB_KEY = 'penaltiMatBos.quizRecords.v1';
+
+        async function hashPasswordSHA256(str) {
+            try {
+                if (window.crypto && window.crypto.subtle) {
+                    const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+                    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+                }
+            } catch (e) {}
+            return str === atob('YWRtaW4xMjM=') ? ADMIN_PASSWORD_HASH : '';
+        }
+
+        function calculateQuizStars(score) {
+            if (score >= 9) return 5;
+            if (score >= 7) return 4;
+            if (score >= 5) return 3;
+            if (score >= 3) return 2;
+            if (score >= 1) return 1;
+            return 0;
+        }
+
+        function getQuizDatabase() {
+            try {
+                const raw = localStorage.getItem(QUIZ_DB_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveQuizDatabase(records) {
+            try {
+                localStorage.setItem(QUIZ_DB_KEY, JSON.stringify(records));
+            } catch (e) {}
+            updateDatabaseBadge();
+        }
+
+        function updateDatabaseBadge() {
+            const count = getQuizDatabase().length;
+            const badge = document.getElementById('db-count-badge');
+            const totalEl = document.getElementById('db-total-records');
+            if (badge) badge.innerText = count;
+            if (totalEl) totalEl.innerText = count;
+        }
+
+        function recordQuizAttemptToDatabase() {
+            if (quizRecordSaved) return;
+            quizRecordSaved = true;
+
+            const now = new Date();
+            const tarikh = now.toLocaleDateString('ms-MY', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            const masa = now.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const stars = calculateQuizStars(quizScore);
+
+            const perincian = QUIZ_QUESTIONS.map((q, idx) => {
+                const ans = quizAnswers[idx] || '-';
+                const status = ans === q.answer ? 'Betul' : 'Salah';
+                return `S${q.id}:${ans}(${status})`;
+            }).join(' | ');
+
+            const recId = Date.now();
+            lastQuizRecordId = recId;
+            const records = getQuizDatabase();
+            records.push({
+                id: recId,
+                nama: currentStudentName || 'Murid Tanpa Nama',
+                tarikh,
+                masa,
+                markah: quizScore,
+                jumlahSoalan: QUIZ_QUESTIONS.length,
+                bintang: stars,
+                perincian,
+            });
+            saveQuizDatabase(records);
+            CloudSync.enqueue({ action: 'saveQuiz', record: records[records.length - 1] });
+        }
+
+        function buildQuizCSVData(records) {
+            const esc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+            const headers = ['Bil', 'Nama Murid', 'Tarikh', 'Masa', 'Markah', 'Jumlah Soalan', 'Bintang (1-5)', 'Perincian Jawapan'];
+            const rows = records.map((r, i) => [
+                i + 1,
+                r.nama,
+                r.tarikh,
+                r.masa,
+                r.markah,
+                r.jumlahSoalan,
+                r.bintang,
+                r.perincian || ''
+            ].map(esc).join(','));
+
+            const csvContent = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\r\n');
+            const dateTag = new Date().toISOString().slice(0, 10);
+            const fileName = `Rekod_Kuiz_Penalti_MAT_BOS_${dateTag}.csv`;
+            return { csvContent, fileName };
+        }
+
+        function renderQuizCard() {
+            const container = document.getElementById('quiz-card-container');
+            const summaryModal = document.getElementById('quiz-summary-modal');
+
+            if (currentQuizIndex >= QUIZ_QUESTIONS.length) {
+                container.classList.add('hidden');
+                summaryModal.classList.remove('hidden');
+
+                const stars = calculateQuizStars(quizScore);
+                recordQuizAttemptToDatabase();
+
+                document.getElementById('quiz-final-score').innerText = `${quizScore} / ${QUIZ_QUESTIONS.length}`;
+                document.getElementById('quiz-stars-display').innerText = '⭐'.repeat(stars) + '☆'.repeat(5 - stars);
+                document.getElementById('quiz-stars-label').innerText = `Anda mendapat ${stars} Bintang!`;
+
+                let msg = "";
+                if (stars === 5) msg = "Terbaik! Anda pakar Kata Sendi Nama MAT BOS! 🏆";
+                else if (stars === 4) msg = "Syabas! Penguasaan MAT BOS yang cemerlang! 🌟";
+                else if (stars === 3) msg = "Bagus! Sila kaji semula Nota MAT BOS untuk tingkatkan markah. 👍";
+                else msg = "Teruskan berlatih! Sila kaji semula Nota MAT BOS untuk tingkatkan markah. 💪";
+
+                document.getElementById('quiz-feedback-msg').innerText = msg;
+                speakText(`Kuiz selesai. Markah anda ialah ${quizScore} daripada 10. ${msg}`);
+                return;
+            } else {
+                container.classList.remove('hidden');
+                summaryModal.classList.add('hidden');
+            }
+
+            const q = QUIZ_QUESTIONS[currentQuizIndex];
+            document.getElementById('quiz-progress-text').innerText = `Soalan ${currentQuizIndex + 1} / ${QUIZ_QUESTIONS.length}`;
+            document.getElementById('quiz-score-text').innerText = quizScore;
+
+            const answered = quizAnswers[currentQuizIndex];
+
+            container.innerHTML = `
+                <div class="space-y-6">
+                    <div class="flex items-center justify-between">
+                        <span class="px-3 py-1.5 bg-brandYellow text-emerald-950 rounded-full font-display font-black text-xs">
+                            Soalan #${q.id}
+                        </span>
+                        <button onclick="speakText('${q.question.replace(/__________/g, 'tempat kosong')}')" class="btn-kid btn-purple px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1">
+                            <i class="fa-solid fa-volume-high"></i>
+                            <span>Dengar Soalan</span>
+                        </button>
+                    </div>
+
+                    <h3 class="text-xl sm:text-3xl font-display font-bold text-white bg-emerald-950/90 p-6 rounded-2xl border-2 border-emerald-600/60 leading-relaxed shadow-inner">
+                        ${q.question}
+                    </h3>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <button onclick="handleQuizAnswer('DARI')" ${answered !== null ? 'disabled' : ''} 
+                            class="btn-kid ${answered === 'DARI' ? (q.answer === 'DARI' ? 'bg-green-600 text-white' : 'bg-red-600 text-white') : 'btn-green'} p-5 rounded-2xl text-left flex items-center justify-between">
+                            <div>
+                                <span class="font-display text-2xl font-black block text-brandYellow">DARI</span>
+                                <span class="text-xs font-bold text-emerald-100">Untuk: Masa, Arah, Tempat (MAT)</span>
+                            </div>
+                            <i class="fa-solid fa-circle-arrow-right text-2xl"></i>
+                        </button>
+
+                        <button onclick="handleQuizAnswer('DARIPADA')" ${answered !== null ? 'disabled' : ''} 
+                            class="btn-kid ${answered === 'DARIPADA' ? (q.answer === 'DARIPADA' ? 'bg-sky-600 text-white' : 'bg-red-600 text-white') : 'btn-blue'} p-5 rounded-2xl text-left flex items-center justify-between">
+                            <div>
+                                <span class="font-display text-2xl font-black block text-brandYellow">DARIPADA</span>
+                                <span class="text-xs font-bold text-sky-950">Untuk: Banding, Orang, Sumber (BOS)</span>
+                            </div>
+                            <i class="fa-solid fa-circle-arrow-right text-2xl"></i>
+                        </button>
+                    </div>
+
+                    ${answered !== null ? `
+                        <div class="p-5 rounded-2xl border-2 ${answered === q.answer ? 'bg-emerald-950/90 border-emerald-400 text-emerald-100' : 'bg-red-950/90 border-red-400 text-red-100'} space-y-3">
+                            <div class="flex items-center space-x-2 font-display font-bold text-lg">
+                                <i class="fa-solid ${answered === q.answer ? 'fa-circle-check text-green-400 text-2xl' : 'fa-circle-xmark text-red-400 text-2xl'}"></i>
+                                <span>${answered === q.answer ? 'Jawapan Tepat! 🎉' : 'Jawapan Kurang Tepat'}</span>
+                            </div>
+                            <p class="text-sm font-medium leading-relaxed">${q.explanation}</p>
+                            <div class="pt-2 flex justify-end">
+                                <button onclick="nextQuizQuestion()" class="btn-kid btn-yellow px-6 py-2.5 rounded-xl text-xs font-display font-bold flex items-center space-x-2">
+                                    <span>Soalan Seterusnya</span>
+                                    <i class="fa-solid fa-chevron-right"></i>
+                                </button>
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+
+            if (answered === null) {
+                speakText(q.question.replace(/__________/g, 'tempat kosong'));
+            }
+        }
+
+        function handleQuizAnswer(selected) {
+            const q = QUIZ_QUESTIONS[currentQuizIndex];
+            quizAnswers[currentQuizIndex] = selected;
+
+            if (selected === q.answer) {
+                quizScore++;
+                SoundFX.playCorrect();
+                speakText(`Tepat! ${q.explanation}`);
+            } else {
+                SoundFX.playMiss();
+                speakText(`Salah. Jawapan betul ialah ${q.answer}. ${q.explanation}`);
+            }
+
+            renderQuizCard();
+        }
+
+        function nextQuizQuestion() {
+            currentQuizIndex++;
+            renderQuizCard();
+        }
+
+        function restartQuiz() {
+            currentQuizIndex = 0;
+            quizScore = 0;
+            quizAnswers = Array(QUIZ_QUESTIONS.length).fill(null);
+            quizRecordSaved = false;
+            lastQuizRecordId = null;
+            renderQuizCard();
+        }
+
+        /* ===== KAWALAN AKSES ADMIN UNTUK DATABASE & CSV ===== */
+        function openAdminAuthModal() {
+            if (isAdminAuthenticated) {
+                openDatabaseModal();
+                return;
+            }
+            const inp = document.getElementById('admin-password-input');
+            const err = document.getElementById('admin-auth-error');
+            if (inp) inp.value = '';
+            if (err) err.classList.add('hidden');
+            document.getElementById('admin-auth-modal').classList.remove('hidden');
+            if (inp) setTimeout(() => inp.focus(), 80);
+        }
+
+        function closeAdminAuthModal() {
+            document.getElementById('admin-auth-modal').classList.add('hidden');
+        }
+
+        let adminPassword = '';
+        let adminRecords = null;   // rekod daripada Google Sheets (null = guna rekod peranti)
+        let sheetUrl = '';
+
+        async function verifyAdminPassword(e) {
+            if (e) e.preventDefault();
+            const inp = document.getElementById('admin-password-input');
+            const err = document.getElementById('admin-auth-error');
+            const val = inp ? inp.value.trim() : '';
+            let ok = false;
+
+            if (CloudSync.enabled() && navigator.onLine) {
+                // Sah di pelayan: kata laluan sebenar disimpan dalam Script Properties (bukan dalam kod aplikasi)
+                const res = await CloudSync.call({ action: 'list', password: val }).catch(() => null);
+                if (res && res.ok) {
+                    ok = true; adminRecords = res.records || []; sheetUrl = res.sheetUrl || ''; adminFetchedAt = Date.now();
+                } else if (res && res.error === 'AUTH') {
+                    ok = false;
+                } else {
+                    ok = (await hashPasswordSHA256(val)) === ADMIN_PASSWORD_HASH; // pelayan tidak dapat dihubungi
+                }
+            } else {
+                ok = (await hashPasswordSHA256(val)) === ADMIN_PASSWORD_HASH;      // luar talian: rekod peranti sahaja
+            }
+
+            if (ok) {
+                isAdminAuthenticated = true;
+                adminPassword = val;
+                if (err) err.classList.add('hidden');
+                if (inp) inp.value = '';
+                closeAdminAuthModal();
+                SoundFX.playCorrect();
+                openDatabaseModal();
+            } else {
+                if (err) err.classList.remove('hidden');
+                if (inp) { inp.value = ''; inp.focus(); }
+                SoundFX.playMiss();
+            }
+        }
+
+        let adminFetchedAt = 0;
+        async function refreshAdminRecords(force) {
+            if (!CloudSync.enabled() || !navigator.onLine || !adminPassword) return;
+            if (!force && Date.now() - adminFetchedAt < 5000) return;
+            await CloudSync.flush();
+            const res = await CloudSync.call({ action: 'list', password: adminPassword }).catch(() => null);
+            if (res && res.ok) { adminRecords = res.records || []; sheetUrl = res.sheetUrl || ''; adminFetchedAt = Date.now(); }
+        }
+
+        async function openDatabaseModal() {
+            if (!isAdminAuthenticated) { openAdminAuthModal(); return; }
+            renderDatabaseTable();
+            document.getElementById('database-modal').classList.remove('hidden');
+            await refreshAdminRecords();
+            renderDatabaseTable();
+        }
+
+        function closeDatabaseModal() {
+            document.getElementById('database-modal').classList.add('hidden');
+        }
+
+        function currentAdminRecords() {
+            return adminRecords !== null ? adminRecords : getQuizDatabase();
+        }
+
+        function renderDatabaseTable() {
+            const tbody = document.getElementById('database-table-body');
+            if (!tbody) return;
+            const records = currentAdminRecords();
+            const note = document.getElementById('db-source-note');
+            const pending = CloudSync.pendingCount();
+            if (note) {
+                note.innerHTML = adminRecords !== null
+                    ? '<i class="fa-solid fa-cloud text-sky-300"></i> Rekod daripada Google Sheets (semua peranti).'
+                    : '<i class="fa-solid fa-mobile-screen"></i> Rekod di peranti ini sahaja' + (CloudSync.enabled() ? ' (Google Sheets tidak dapat dihubungi).' : ' (Apps Script belum disambung dalam config.js).');
+                if (pending) note.innerHTML += ` <span class="text-amber-300">• ${pending} rekod menunggu dihantar.</span>`;
+            }
+            const sheetBtn = document.getElementById('open-sheet-btn');
+            if (sheetBtn) { sheetBtn.classList.toggle('hidden', !sheetUrl); sheetBtn.classList.toggle('flex', !!sheetUrl); }
+            const totalEl = document.getElementById('db-total-records');
+            if (totalEl) totalEl.innerText = records.length;
+
+            if (records.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-emerald-300/80 italic">Belum ada rekod kuiz dijawab. Lengkapkan 10 soalan kuiz untuk menyimpan rekod.</td></tr>`;
+                return;
+            }
+            const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+            tbody.innerHTML = records.slice().reverse().map((r, idx) => {
+                const bil = records.length - idx;
+                const b = Number(r.bintang) || 0;
+                const starIcons = b > 0 ? '⭐'.repeat(b) : '0 Bintang';
+                return `
+                    <tr class="hover:bg-emerald-900/40">
+                        <td class="p-3 font-bold text-emerald-300">${bil}</td>
+                        <td class="p-3 font-bold text-white">${esc(r.nama)}</td>
+                        <td class="p-3 text-emerald-200">${esc(r.tarikh)} ${esc(r.masa)}</td>
+                        <td class="p-3 text-center font-display font-black text-brandYellow">${esc(r.markah)} / ${esc(r.jumlahSoalan)}</td>
+                        <td class="p-3 text-center">${starIcons} <span class="text-xs text-amber-300">(${b})</span></td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function openGoogleSheet() { if (sheetUrl) window.open(sheetUrl, '_blank', 'noopener'); }
+
+        function downloadQuizCSV() {
+            if (!isAdminAuthenticated) { openAdminAuthModal(); return; }
+            const { csvContent, fileName } = buildQuizCSVData(currentAdminRecords());
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            SoundFX.playCorrect();
+        }
+
+        function clearQuizDatabase() {
+            if (!isAdminAuthenticated) return;
+            if (!confirm('Padam rekod kuiz yang disimpan di peranti ini sahaja?\nRekod di Google Sheets TIDAK akan dipadam.')) return;
+            saveQuizDatabase([]);
+            renderDatabaseTable();
+            SoundFX.playMiss();
+        }
+
+        /* ===== JANAAN & MUAT TURUN SIJIL MURID ===== */
+        function openCertificateModal() {
+            const nameInput = document.getElementById('cert-name-input');
+            if (nameInput) {
+                nameInput.value = currentStudentName || '';
+            }
+            document.getElementById('certificate-modal').classList.remove('hidden');
+            renderCertificatePreview();
+            SoundFX.playGoalCheer();
+        }
+
+        function closeCertificateModal() {
+            document.getElementById('certificate-modal').classList.add('hidden');
+        }
+
+        function renderCertificatePreview() {
+            const canvas = document.getElementById('certificateCanvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width, H = canvas.height;
+            const nameInput = document.getElementById('cert-name-input');
+            const displayName = (nameInput && nameInput.value.trim()) ? nameInput.value.trim().toUpperCase() : 'NAMA MURID';
+            const stars = calculateQuizStars(quizScore);
+
+            // Latar belakang krim lembut
+            const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+            bgGrad.addColorStop(0, '#fffdf5');
+            bgGrad.addColorStop(1, '#fef9e7');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, W, H);
+
+            // Bingkai luar hijau zamrud & emas
+            ctx.strokeStyle = '#065f46';
+            ctx.lineWidth = 22;
+            ctx.strokeRect(24, 24, W - 48, H - 48);
+
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(46, 46, W - 92, H - 92);
+
+            // Hiasan sudut
+            const corners = [[46, 46], [W - 46, 46], [46, H - 46], [W - 46, H - 46]];
+            ctx.fillStyle = '#065f46';
+            corners.forEach(([cx, cy]) => {
+                ctx.beginPath();
+                ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Reben atas
+            ctx.fillStyle = '#065f46';
+            ctx.fillRect(W / 2 - 270, 78, 540, 46);
+            ctx.fillStyle = '#fde047';
+            ctx.font = 'bold 22px "Plus Jakarta Sans", Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('BAHASA MELAYU TAHUN 3  •  FORMULA MAT BOS', W / 2, 101);
+
+            // Tajuk Sijil
+            ctx.fillStyle = '#064e3b';
+            ctx.font = '900 62px "Fredoka", Arial Black, sans-serif';
+            ctx.fillText('SIJIL PENCAPAIAN', W / 2, 185);
+
+            ctx.fillStyle = '#b45309';
+            ctx.font = 'bold 24px "Plus Jakarta Sans", Arial, sans-serif';
+            ctx.fillText('Dengan sukacitanya dianugerahkan kepada', W / 2, 242);
+
+            // Nama Murid (saiz fon auto-laras supaya muat)
+            let fontSize = 54;
+            ctx.font = `900 ${fontSize}px "Fredoka", Arial Black, sans-serif`;
+            while (ctx.measureText(displayName).width > W - 220 && fontSize > 28) {
+                fontSize -= 2;
+                ctx.font = `900 ${fontSize}px "Fredoka", Arial Black, sans-serif`;
+            }
+            ctx.fillStyle = '#111827';
+            ctx.fillText(displayName, W / 2, 320);
+
+            // Garisan bawah nama
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(220, 362);
+            ctx.lineTo(W - 220, 362);
+            ctx.stroke();
+
+            // Teks pencapaian
+            ctx.fillStyle = '#1f2937';
+            ctx.font = '600 24px "Plus Jakarta Sans", Arial, sans-serif';
+            ctx.fillText('kerana telah berjaya melengkapkan Kuiz Kata Sendi Nama', W / 2, 412);
+            ctx.fillStyle = '#065f46';
+            ctx.font = '800 28px "Plus Jakarta Sans", Arial, sans-serif';
+            ctx.fillText('"DARI (MAT) & DARIPADA (BOS)"', W / 2, 452);
+
+            // Kotak Markah & Bintang
+            ctx.fillStyle = '#ecfdf5';
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(W / 2 - 280, 490, 560, 155, 24);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#065f46';
+            ctx.font = '800 32px "Fredoka", Arial, sans-serif';
+            ctx.fillText(`MARKAH: ${quizScore} / ${QUIZ_QUESTIONS.length}`, W / 2, 535);
+
+            // Lukis 5 bintang
+            const starSpacing = 74;
+            const startX = W / 2 - starSpacing * 2;
+            for (let i = 0; i < 5; i++) {
+                drawCertificateStar(ctx, startX + i * starSpacing, 598, 26, i < stars);
+            }
+
+            // Tarikh & Pengesahan bawah
+            const tarikhStr = new Date().toLocaleDateString('ms-MY', { day: 'numeric', month: 'long', year: 'numeric' });
+            ctx.fillStyle = '#4b5563';
+            ctx.font = '600 20px "Plus Jakarta Sans", Arial, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`Tarikh: ${tarikhStr}`, 110, 742);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#065f46';
+            ctx.font = '800 22px "Fredoka", Arial, sans-serif';
+            ctx.fillText('⚽ APLIKASI PENALTI MAT BOS', W - 110, 742);
+        }
+
+        function drawCertificateStar(ctx, cx, cy, r, filled) {
+            ctx.save();
+            ctx.beginPath();
+            for (let i = 0; i < 10; i++) {
+                const rad = i % 2 === 0 ? r : r * 0.45;
+                const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+                const x = cx + Math.cos(ang) * rad;
+                const y = cy + Math.sin(ang) * rad;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fillStyle = filled ? '#facc15' : '#e5e7eb';
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = filled ? '#b45309' : '#9ca3af';
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function downloadCertificatePNG() {
+            const canvas = document.getElementById('certificateCanvas');
+            if (!canvas) return;
+            const nameInput = document.getElementById('cert-name-input');
+            const editedName = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : (currentStudentName || 'Murid');
+
+            // Kemas kini nama murid pada rekod terkini dalam pangkalan data supaya selaras
+            if (lastQuizRecordId) {
+                const records = getQuizDatabase();
+                const rec = records.find(r => r.id === lastQuizRecordId);
+                if (rec && rec.nama !== editedName) {
+                    rec.nama = editedName;
+                    saveQuizDatabase(records);
+                    CloudSync.enqueue({ action: 'updateName', id: rec.id, nama: editedName });
+                }
+            }
+
+            renderCertificatePreview();
+            const safeFileName = editedName.replace(/[^a-z0-9_\- ]/gi, '').trim().replace(/\s+/g, '_') || 'Murid';
+            const link = document.createElement('a');
+            link.download = `Sijil_Penalti_MAT_BOS_${safeFileName}.png`;
+            link.href = canvas.toDataURL('image/png');
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            SoundFX.playCorrect();
+        }
+
+        let gameGoals = 0;
+        let gameShots = 0;
+        let activeKickTarget = null;
+        let pendingQuizQuestion = null;
+
+        let gameTimeLeft = 60;
+        let gameTimerInterval = null;
+        let isGameTimerRunning = false;
+        let isGameOver = false;
+
+        const JERSEY_PRESETS = {
+            biru: { jersey: '#0ea5e9', trim: '#ffffff', numColor: '#ffffff', numOutline: '#0c4a6e', sock: '#0ea5e9', label: 'Biru' },
+            merah: { jersey: '#ef4444', trim: '#ffffff', numColor: '#ffffff', numOutline: '#7f1d1d', sock: '#ef4444', label: 'Merah' },
+            kuning: { jersey: '#facc15', trim: '#111827', numColor: '#111827', numOutline: '#ffffff', sock: '#facc15', label: 'Kuning' },
+            hijau: { jersey: '#10b981', trim: '#ffffff', numColor: '#ffffff', numOutline: '#064e3b', sock: '#10b981', label: 'Hijau' },
+            ungu: { jersey: '#8b5cf6', trim: '#fde047', numColor: '#ffffff', numOutline: '#4c1d95', sock: '#8b5cf6', label: 'Ungu' },
+            merahJambu: { jersey: '#ec4899', trim: '#ffffff', numColor: '#ffffff', numOutline: '#831843', sock: '#ec4899', label: 'Merah Jambu' },
+        };
+        let selectedJerseyId = 'biru';
+        let selectedPlayerGender = 'boy';
+
+        function openPlayerSettingsModal() {
+            updatePlayerSettingsUI();
+            document.getElementById('player-settings-modal').classList.remove('hidden');
+        }
+
+        function closePlayerSettingsModal() {
+            document.getElementById('player-settings-modal').classList.add('hidden');
+        }
+
+        function selectPlayerGender(gender) {
+            selectedPlayerGender = gender;
+            updatePlayerSettingsUI();
+            if (window.Game3D) Game3D.customizePlayer({ gender });
+            SoundFX.playCorrect();
+            speakText(gender === 'girl' ? 'Pemain perempuan dipilih.' : 'Pemain lelaki dipilih.');
+        }
+
+        function selectJerseyColor(colorId) {
+            const preset = JERSEY_PRESETS[colorId];
+            if (!preset) return;
+            selectedJerseyId = colorId;
+            updatePlayerSettingsUI();
+            if (window.Game3D) {
+                Game3D.customizePlayer({
+                    jersey: preset.jersey,
+                    trim: preset.trim,
+                    numColor: preset.numColor,
+                    numOutline: preset.numOutline,
+                    sock: preset.sock,
+                });
+            }
+            SoundFX.playCorrect();
+            speakText(`Warna jersi ditukar kepada ${preset.label}.`);
+        }
+
+        function updatePlayerSettingsUI() {
+            const boyBtn = document.getElementById('gender-btn-boy');
+            const girlBtn = document.getElementById('gender-btn-girl');
+            if (boyBtn && girlBtn) {
+                const activeCls = 'p-3.5 rounded-2xl border-2 border-brandYellow bg-emerald-800/90 text-white font-display font-bold flex flex-col items-center justify-center space-y-1 transition hover:scale-105 shadow-lg';
+                const idleCls = 'p-3.5 rounded-2xl border-2 border-emerald-600/60 bg-emerald-950/70 text-emerald-200 font-display font-bold flex flex-col items-center justify-center space-y-1 transition hover:scale-105';
+                boyBtn.className = selectedPlayerGender === 'boy' ? activeCls : idleCls;
+                girlBtn.className = selectedPlayerGender === 'girl' ? activeCls : idleCls;
+            }
+            document.querySelectorAll('.jersey-swatch').forEach(el => {
+                const isSel = el.getAttribute('data-color-id') === selectedJerseyId;
+                el.className = isSel
+                    ? 'jersey-swatch p-2.5 rounded-2xl border-2 border-brandYellow bg-emerald-800/90 flex items-center space-x-2 text-left transition hover:scale-105 shadow-md'
+                    : 'jersey-swatch p-2.5 rounded-2xl border-2 border-emerald-700 bg-emerald-950/70 flex items-center space-x-2 text-left transition hover:scale-105';
+            });
+        }
+
+        function startGameButtonClick() {
+            if (isGameOver || gameShots > 0 || isGameTimerRunning) {
+                restartGameChallenge();
+                return;
+            }
+            resetBallAndKeeper();
+            startGameTimer();
+            updateGameStatus("⚽ Masa bermula! Klik sasaran gawang gol untuk menendang!");
+            SoundFX.playWhistle();
+            speakText("Cabaran baru bermula! Tekan gawang gol untuk menendang bola!");
+        }
+
+        function startGameTimer() {
+            if (isGameTimerRunning || isGameOver) return;
+            isGameTimerRunning = true;
+
+            gameTimerInterval = setInterval(() => {
+                gameTimeLeft--;
+                updateTimerDisplay();
+
+                if (gameTimeLeft <= 5 && gameTimeLeft > 0) {
+                    SoundFX.playTick();
+                }
+
+                if (gameTimeLeft <= 0) {
+                    endGameChallenge();
+                }
+            }, 1000);
+        }
+
+        function stopGameTimer() {
+            if (gameTimerInterval) {
+                clearInterval(gameTimerInterval);
+                gameTimerInterval = null;
+            }
+            isGameTimerRunning = false;
+        }
+
+        function updateTimerDisplay() {
+            const timerEl = document.getElementById('game-timer');
+            if (timerEl) {
+                timerEl.innerText = `${gameTimeLeft}s`;
+                if (gameTimeLeft <= 10) {
+                    timerEl.className = "font-display text-2xl sm:text-3xl font-black text-red-400 animate-pulse";
+                } else {
+                    timerEl.className = "font-display text-2xl sm:text-3xl font-black text-brandYellow";
+                }
+            }
+        }
+
+        function endGameChallenge() {
+            stopGameTimer();
+            isGameOver = true;
+            SoundFX.playTimeUp();
+
+            const accuracy = gameShots > 0 ? Math.round((gameGoals / gameShots) * 100) : 0;
+            document.getElementById('final-game-goals').innerText = gameGoals;
+            document.getElementById('final-game-shots').innerText = gameShots;
+            document.getElementById('final-game-acc').innerText = `${accuracy}%`;
+
+            let feedback = "";
+            if (gameGoals >= 10) feedback = "Luar biasa! Anda Penjaring Unggul Penalti MAT BOS! ⚽🏆";
+            else if (gameGoals >= 5) feedback = "Hebat! Prestasi menjaringkan gol yang sangat baik! 🌟";
+            else feedback = "Cuba lagi! Latih kefahaman MAT BOS untuk skor lebih banyak gol. 💪";
+
+            document.getElementById('game-over-feedback').innerText = feedback;
+            if (gameShots > 0) {
+                const now = new Date();
+                CloudSync.enqueue({ action: 'saveGame', record: {
+                    id: Date.now(), nama: currentStudentName || 'Murid Tanpa Nama',
+                    tarikh: now.toLocaleDateString('ms-MY', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+                    masa: now.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                    gol: gameGoals, percubaan: gameShots, ketepatan: accuracy,
+                } });
+            }
+            document.getElementById('game-over-modal').classList.remove('hidden');
+
+            speakText(`Masa tamat. Anda menjaringkan ${gameGoals} gol. Jumlah percubaan, ${gameShots}. ${feedback}`);
+        }
+
+        function restartGameChallenge() {
+            document.getElementById('game-over-modal').classList.add('hidden');
+            stopGameTimer();
+            gameTimeLeft = 60;
+            gameGoals = 0;
+            gameShots = 0;
+            isGameOver = false;
+
+            document.getElementById('game-score').innerText = 0;
+            document.getElementById('game-shots').innerText = 0;
+            updateTimerDisplay();
+
+            resetBallAndKeeper();
+            SoundFX.playWhistle();
+            speakText("Cabaran baru bermula! Tendang penalti sekarang!");
+        }
+
+        function initCanvasGame() {
+            const c = document.getElementById('penaltyCanvas');
+            if (!c) return;
+            if (!window.Game3D || !window.THREE) {
+                updateGameStatus("⚠️ Grafik 3D tidak dapat dimuatkan. Semak sambungan internet.");
+                return;
+            }
+            Game3D.init(c, {
+                onShoot: attemptKick,
+                onMiss: () => { if (!isGameOver && !Game3D.isBusy()) updateGameStatus("🎯 Tekan DALAM gawang gol untuk menendang!"); },
+                isActive: () => activeTab === 'game',
+            });
+            resetBallAndKeeper();
+        }
+
+        function resetBallAndKeeper() {
+            if (window.Game3D) Game3D.reset();
+            if (!isGameOver) {
+                updateGameStatus(isGameTimerRunning ? "⚽ Tendang penalti & jawab soalan MAT BOS!" : "⚽ Klik sasaran gawang gol untuk mula cabaran 60 saat!");
+            }
+        }
+
+        function attemptKick(target) {
+            if (isGameOver || Game3D.isBusy()) return;
+
+            if (!isGameTimerRunning) {
+                startGameTimer();
+            }
+
+            const randomIdx = Math.floor(Math.random() * QUIZ_QUESTIONS.length);
+            pendingQuizQuestion = QUIZ_QUESTIONS[randomIdx];
+
+            const frac = (target.x + Game3D.GOAL_W / 2) / Game3D.GOAL_W;
+            let zone = 'tengah';
+            if (frac < 0.35) zone = 'kiri';
+            else if (frac > 0.65) zone = 'kanan';
+
+            activeKickTarget = { x: target.x, y: target.y, zone: zone };
+            Game3D.lockAim(activeKickTarget);
+
+            SoundFX.playWhistle();
+            openGameQuizModal(pendingQuizQuestion);
+        }
+
+        function openGameQuizModal(question) {
+            const modal = document.getElementById('game-quiz-modal');
+            if (!modal) return;
+
+            document.getElementById('game-quiz-q-text').innerText = question.question;
+            document.getElementById('game-quiz-zone-tag').innerText = `Sasaran: Gol ${activeKickTarget.zone.toUpperCase()}`;
+            modal.classList.remove('hidden');
+
+            speakCurrentGameQuestion();
+        }
+
+        function speakCurrentGameQuestion() {
+            if (pendingQuizQuestion) {
+                speakText(`Soalan penalti: ${pendingQuizQuestion.question.replace(/__________/g, 'tempat kosong')}. Pilih DARI atau DARIPADA.`);
+            }
+        }
+
+        function submitGameQuizAnswer(selectedAnswer) {
+            const modal = document.getElementById('game-quiz-modal');
+            if (modal) modal.classList.add('hidden');
+
+            if (!pendingQuizQuestion || !activeKickTarget) return;
+
+            gameShots++;
+            const isCorrect = (selectedAnswer === pendingQuizQuestion.answer);
+
+            Game3D.kick(activeKickTarget, isCorrect, {
+                onContact: () => SoundFX.playKick(),
+                onArrive: () => evaluateKickResult(isCorrect),
+            });
+        }
+
+        function evaluateKickResult(isCorrect) {
+            if (isCorrect) {
+                gameGoals++;
+                SoundFX.playGoalCheer();
+                updateGameStatus("🎉 GOOOOLLLL! Jawapan Tepat!");
+                speakText("Goooooool! Jawapan tepat!");
+            } else {
+                SoundFX.playMiss();
+                updateGameStatus(`❌ DISELAMATKAN! Jawapan betul: ${pendingQuizQuestion.answer}`);
+                speakText(`Diselamatkan penjaga gol. Jawapan betul ialah ${pendingQuizQuestion.answer}`);
+            }
+
+            document.getElementById('game-score').innerText = gameGoals;
+            document.getElementById('game-shots').innerText = gameShots;
+
+            setTimeout(() => {
+                if (!isGameOver) {
+                    resetBallAndKeeper();
+                }
+            }, 2800);
+        }
+
+        function updateGameStatus(msg) {
+            const statusEl = document.getElementById('game-status-overlay');
+            if (statusEl) statusEl.innerText = msg;
+        }
+
+        window.addEventListener('resize', () => {
+            if (activeTab === 'game' && window.Game3D) {
+                Game3D.resize();
+            }
+        });
+
+        /* ===================== SEGERAK GOOGLE SHEETS (Apps Script) =====================
+           Rekod disimpan di peranti dahulu, kemudian dihantar ke Apps Script bila ada internet.
+           Jika luar talian, rekod menunggu dalam barisan dan dihantar automatik kemudian. */
+        const CloudSync = (function () {
+            const QKEY = 'penaltiMatBos.syncQueue.v1';
+            const url = () => (window.APP_CONFIG && window.APP_CONFIG.APPS_SCRIPT_URL || '').trim();
+            const enabled = () => /^https:\/\/script\.google\.com\//.test(url());
+            const load = () => { try { const q = JSON.parse(localStorage.getItem(QKEY) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } };
+            const save = q => { try { localStorage.setItem(QKEY, JSON.stringify(q.slice(-500))); } catch (e) {} };
+            let flushing = null;
+
+            async function call(payload) {
+                // text/plain = tiada CORS preflight; Apps Script membalas JSON
+                const r = await fetch(url(), { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            }
+            function flush() {
+                if (!enabled() || !navigator.onLine) return Promise.resolve();
+                if (flushing) return flushing;
+                const items = load();
+                if (!items.length) return Promise.resolve();
+                flushing = call({ action: 'batch', items })
+                    .then(res => {
+                        if (res && res.ok) {
+                            const sent = new Set(items.map(i => i._qid));
+                            save(load().filter(i => !sent.has(i._qid)));
+                        }
+                    })
+                    .catch(() => {})
+                    .finally(() => { flushing = null; });
+                return flushing;
+            }
+            function enqueue(item) {
+                const q = load();
+                q.push(Object.assign({ _qid: Date.now() + '-' + Math.random().toString(36).slice(2, 8) }, item));
+                save(q);
+                flush();
+            }
+            return { enabled, call, flush, enqueue, pendingCount: () => load().length };
+        })();
+
+        function updateNetStatus() {
+            const el = document.getElementById('net-status');
+            if (!el) return;
+            const off = !navigator.onLine;
+            el.classList.toggle('hidden', !off);
+            el.classList.toggle('flex', off);
+        }
+        window.addEventListener('online', () => { updateNetStatus(); CloudSync.flush(); });
+        window.addEventListener('offline', updateNetStatus);
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') CloudSync.flush(); });
+
+        /* ===== Pasang sebagai aplikasi (Android/Chrome/Edge). iPhone/iPad: Kongsi > Tambah ke Skrin Utama ===== */
+        let deferredInstall = null;
+        window.addEventListener('beforeinstallprompt', e => {
+            e.preventDefault();
+            deferredInstall = e;
+            const b = document.getElementById('install-btn');
+            if (b) { b.classList.remove('hidden'); b.classList.add('flex'); }
+        });
+        window.addEventListener('appinstalled', () => {
+            deferredInstall = null;
+            const b = document.getElementById('install-btn');
+            if (b) { b.classList.add('hidden'); b.classList.remove('flex'); }
+        });
+        async function installApp() {
+            if (!deferredInstall) return;
+            deferredInstall.prompt();
+            await deferredInstall.userChoice.catch(() => {});
+            deferredInstall = null;
+        }
+
+        window.onload = function() {
+            updateDatabaseBadge();
+            updateNetStatus();
+            switchTab('nota');
+            CloudSync.flush();
+            if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+                navigator.serviceWorker.register('sw.js').catch(() => {});
+            }
+        };
+    </script>
+</body>
+</html>
