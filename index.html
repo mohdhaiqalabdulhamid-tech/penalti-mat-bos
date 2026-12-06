@@ -1157,6 +1157,19 @@
             #penaltyCanvas { height: clamp(500px, calc(100dvh - 230px), 820px); }
         }
 
+        /* Butang header seragam */
+        .hdr-btn, .hdr-chip {
+            height: 2.5rem; min-width: 2.5rem; padding: 0 .7rem; border-radius: 1rem; border-width: 2px;
+            display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+            font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: .875rem; line-height: 1; color: #fff;
+            white-space: nowrap; box-shadow: 0 6px 14px rgba(0,0,0,.25); transition: transform .15s ease, filter .15s ease;
+        }
+        .hdr-btn i, .hdr-chip i { font-size: 1rem; }
+        .hdr-btn:hover { transform: translateY(-1px) scale(1.04); filter: brightness(1.08); }
+        .hdr-chip { background: rgba(0,0,0,.45); box-shadow: none; cursor: default; }
+        .hdr-chip.hidden, .hdr-btn.hidden { display: none; }
+        @media (min-width: 640px) { .hdr-btn, .hdr-chip { height: 2.75rem; min-width: 2.75rem; } }
+
         /* iPhone/iPad berlekuk & mod aplikasi (standalone) */
         header.sticky { padding-top: env(safe-area-inset-top); }
         footer { padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
@@ -1172,61 +1185,55 @@
 <body class="flex flex-col min-h-screen selection:bg-brandYellow selection:text-black">
 
     <header class="sticky top-0 z-40 glass-nav">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2 py-2 lg:py-0 lg:h-20">
-                <!-- App Logo & Title -->
-                <div class="flex items-center space-x-2 sm:space-x-3 cursor-pointer min-w-0" onclick="switchTab('nota')">
-                    <img src="icons/logo-256.png" alt="Logo Penalti MAT BOS" class="hidden min-[370px]:block shrink-0 w-11 h-11 sm:w-16 sm:h-16 object-contain drop-shadow-lg hover:scale-105 transition">
-                    <div>
-                        <h1 class="font-display text-lg min-[400px]:text-xl sm:text-3xl font-extrabold whitespace-nowrap tracking-wide text-brandYellow drop-shadow-md glow-title flex items-center space-x-2">
-                            <span>PENALTI</span>
-                            <span class="text-white bg-gradient-to-r from-pink-500 to-purple-500 px-1.5 sm:px-2.5 py-0.5 rounded-xl text-sm min-[400px]:text-base sm:text-xl transform rotate-2 inline-block">MAT BOS</span>
-                        </h1>
-                        <p class="text-xs text-emerald-300 font-bold hidden md:block">Kata Sendi Nama <em>Dari</em> &amp; <em>Daripada</em> (Tahun 3)</p>
-                    </div>
-                </div>
+        <div class="max-w-7xl 2xl:max-w-[96rem] mx-auto px-3 sm:px-6 lg:px-8">
+            <div class="flex flex-wrap lg:flex-nowrap items-center gap-x-3 gap-y-2 py-2 lg:py-0 lg:h-20">
+                <!-- Logo & Tajuk -->
+                <button type="button" onclick="switchTab('nota')" class="flex items-center gap-2.5 shrink-0 text-left group" aria-label="Laman utama Penalti MAT BOS">
+                    <img src="icons/logo-256.png" alt="" class="w-11 h-11 sm:w-14 sm:h-14 object-contain drop-shadow-lg group-hover:scale-105 transition">
+                    <span class="hidden min-[360px]:flex flex-col leading-tight">
+                        <span class="font-display text-lg sm:text-2xl font-extrabold tracking-wide whitespace-nowrap text-brandYellow drop-shadow-md">PENALTI <span class="text-white">MAT BOS</span></span>
+                        <span class="hidden sm:block text-[11px] text-emerald-300 font-bold whitespace-nowrap">Kata Sendi Nama <em>Dari</em> &amp; <em>Daripada</em> · Tahun 3</span>
+                    </span>
+                </button>
 
-                <!-- Navigation Tabs -->
-                <nav class="order-3 lg:order-none w-full lg:w-auto flex gap-1 sm:gap-3 bg-black/40 p-1.5 rounded-2xl border border-white/20">
-                    <button id="nav-nota" onclick="switchTab('nota')" class="flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold transition-all flex items-center space-x-2 btn-yellow">
+                <!-- Menu -->
+                <nav class="order-3 lg:order-none w-full lg:w-auto lg:mx-auto flex gap-1 sm:gap-2 bg-black/40 p-1.5 rounded-2xl border border-white/15">
+                    <button id="nav-nota" onclick="switchTab('nota')" class="flex-1 lg:flex-none justify-center px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold transition-all flex items-center gap-2 btn-yellow">
                         <i class="fa-solid fa-book-open-reader text-base"></i>
                         <span>Nota</span>
                     </button>
-                    <button id="nav-kuiz" onclick="switchTab('kuiz')" class="flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold text-emerald-200 hover:text-white transition-all flex items-center space-x-2">
+                    <button id="nav-kuiz" onclick="switchTab('kuiz')" class="flex-1 lg:flex-none justify-center px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold transition-all flex items-center gap-2 text-emerald-200 hover:text-white">
                         <i class="fa-solid fa-pen-ruler text-base"></i>
                         <span>Kuiz</span>
                     </button>
-                    <button id="nav-game" onclick="switchTab('game')" class="flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold text-emerald-200 hover:text-white transition-all flex items-center space-x-2">
+                    <button id="nav-game" onclick="switchTab('game')" class="flex-1 lg:flex-none justify-center px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold transition-all flex items-center gap-2 text-emerald-200 hover:text-white">
                         <i class="fa-solid fa-trophy text-brandYellow text-base"></i>
                         <span>Permainan</span>
                     </button>
                 </nav>
 
-                <!-- Student Profile Pill, Audio & Logout Buttons -->
-                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                    <button id="student-pill-btn" onclick="openProfileModal()" class="px-2.5 sm:px-3 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 border-2 border-amber-300 flex items-center space-x-2 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
-                        <i class="fa-solid fa-user-graduate text-brandYellow text-lg"></i>
-                        <span id="current-student-display" class="hidden sm:inline font-display max-w-[7rem] xl:max-w-[11rem] truncate">Log Masuk</span>
-                    </button>
+                <!-- Tindakan -->
+                <div class="ml-auto lg:ml-0 flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <span id="offline-ready" title="Sedia Luar Talian: semua fail sudah disimpan. Aplikasi boleh digunakan tanpa internet." class="hidden hdr-chip text-emerald-200 border-emerald-400/70">
+                        <i class="fa-solid fa-circle-check"></i><span class="hidden 2xl:inline">Luar Talian ✓</span>
+                    </span>
+                    <span id="net-status" title="Tiada internet. Rekod akan dihantar bila sambungan kembali." class="hidden hdr-chip text-amber-300 border-amber-400/80">
+                        <i class="fa-solid fa-wifi"></i><span class="hidden 2xl:inline">Luar Talian</span>
+                    </span>
 
-                    <button id="logout-header-btn" onclick="handleLogout()" class="hidden px-2.5 sm:px-3 py-2 rounded-2xl bg-red-600/90 border-2 border-red-400 flex items-center space-x-1 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
+                    <button id="student-pill-btn" onclick="openProfileModal()" title="Kad Laporan Murid" class="hdr-btn bg-gradient-to-r from-amber-500 to-amber-600 border-amber-300">
+                        <i class="fa-solid fa-user-graduate text-brandYellow"></i>
+                        <span id="current-student-display" class="hidden sm:inline max-w-[6rem] xl:max-w-[9rem] truncate">Log Masuk</span>
+                    </button>
+                    <button id="install-btn" onclick="openDownloadModal()" title="Muat turun / pasang aplikasi untuk guna tanpa internet" class="hdr-btn bg-purple-700/90 border-purple-300">
+                        <i class="fa-solid fa-download"></i><span class="hidden xl:inline">Muat Turun</span>
+                    </button>
+                    <button id="audio-toggle-btn" onclick="toggleAudio()" title="Hidupkan / matikan suara" class="hdr-btn bg-emerald-900/90 border-emerald-400">
+                        <i id="audio-icon" class="fa-solid fa-volume-high text-brandYellow"></i>
+                        <span id="audio-status-text" class="hidden 2xl:inline">Audio On</span>
+                    </button>
+                    <button id="logout-header-btn" onclick="handleLogout()" title="Log Keluar" aria-label="Log Keluar" class="hidden hdr-btn bg-red-600/90 border-red-400">
                         <i class="fa-solid fa-right-from-bracket"></i>
-                        <span class="hidden xl:inline">Log Keluar</span>
-                    </button>
-
-                    <span id="offline-ready" title="Semua fail sudah disimpan. Aplikasi boleh digunakan tanpa internet." class="hidden px-2 py-2 rounded-2xl bg-emerald-700/90 border-2 border-emerald-300 text-white text-xs font-bold items-center gap-1">
-                        <i class="fa-solid fa-circle-check text-emerald-200"></i><span class="hidden md:inline">Sedia Luar Talian</span>
-                    </span>
-                    <span id="net-status" title="Status sambungan" class="hidden px-2 py-2 rounded-2xl bg-black/50 border-2 border-amber-400 text-amber-300 text-xs font-bold items-center gap-1">
-                        <i class="fa-solid fa-wifi"></i><span class="hidden md:inline">Luar Talian</span>
-                    </span>
-                    <button id="install-btn" onclick="openDownloadModal()" title="Muat turun / pasang aplikasi untuk guna luar talian" class="flex px-2.5 sm:px-3 py-2 rounded-2xl bg-purple-700/90 border-2 border-purple-300 items-center space-x-2 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
-                        <i class="fa-solid fa-download"></i><span class="hidden lg:inline">Muat Turun</span>
-                    </button>
-
-                    <button id="audio-toggle-btn" onclick="toggleAudio()" class="px-2.5 sm:px-3 py-2 rounded-2xl bg-emerald-900/90 border-2 border-emerald-400 flex items-center space-x-2 text-white font-bold text-xs sm:text-sm hover:scale-105 transition shadow-lg">
-                        <i id="audio-icon" class="fa-solid fa-volume-high text-brandYellow text-lg"></i>
-                        <span id="audio-status-text" class="hidden xl:inline">Audio On</span>
                     </button>
                 </div>
             </div>
@@ -2330,11 +2337,11 @@
             }
 
             if (audioEnabled) {
-                icon.className = "fa-solid fa-volume-high text-brandYellow text-lg";
+                icon.className = "fa-solid fa-volume-high text-brandYellow";
                 if (btnText) btnText.innerText = "Audio On";
                 speakText("Audio dihidupkan!");
             } else {
-                icon.className = "fa-solid fa-volume-xmark text-red-400 text-lg";
+                icon.className = "fa-solid fa-volume-xmark text-red-400";
                 if (btnText) btnText.innerText = "Audio Off";
             }
         }
@@ -2349,10 +2356,10 @@
 
                 if (t === tab) {
                     sec.classList.remove('hidden');
-                    nav.className = "flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold transition-all flex items-center space-x-2 btn-yellow";
+                    nav.className = "flex-1 lg:flex-none justify-center px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold transition-all flex items-center gap-2 btn-yellow";
                 } else {
                     sec.classList.add('hidden');
-                    nav.className = "flex-1 lg:flex-none justify-center px-2 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold text-emerald-200 hover:text-white transition-all flex items-center space-x-2";
+                    nav.className = "flex-1 lg:flex-none justify-center px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-sm font-display font-bold transition-all flex items-center gap-2 text-emerald-200 hover:text-white";
                 }
             });
 
